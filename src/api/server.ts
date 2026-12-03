@@ -1,6 +1,7 @@
 import { env } from '../config/env.js';
 import { logger } from '../shared/logger.js';
 import { createApp } from './app.js';
+import { closeDatabase } from '../db/index.js'
 
 const app = createApp();
 
@@ -10,11 +11,12 @@ const server = app.listen(env.PORT, () => {
 
 function shutdown(signal: string) {
     logger.info({ signal }, 'Shutting down API server');
-    server.close((err) => {
+    server.close(async (err) => {
         if (err) {
             logger.error({ err }, 'Error during server shutdown');
             process.exit(1);
         }
+        await closeDatabase();
         process.exit(0);
     });
 }

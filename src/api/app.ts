@@ -2,9 +2,10 @@ import crypto from 'node:crypto';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { pinoHttp } from 'pino-http';
 import { logger } from '../shared/logger.js';
-import { createHealthRouter } from './routes/health.js';
+import { createHealthRouter, type HealthRouterDeps } from './routes/health.js';
+import { AppError } from '../shared/error.js';
 
-export function createApp() {
+export function createApp(deps: HealthRouterDeps = {}) {
     const app = express();
 
     app.disable('x-powered-by');
@@ -25,7 +26,7 @@ export function createApp() {
         }),
     );
 
-    app.use(createHealthRouter());
+    app.use(createHealthRouter(deps));
 
     app.use((req, res) => {
         res.status(404).json({
@@ -38,6 +39,17 @@ export function createApp() {
     });
 
     app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+        if (err instanceof AppError) {
+            res.status(err.statusCode).json({
+                error: {
+                    code: err.code,
+                    message: err.message,
+                    requestId: req.id,
+                },
+            });
+            return;
+        }
+
         req.log.error({ err }, 'Unhandled request error');
         res.status(500).json({
             error: {

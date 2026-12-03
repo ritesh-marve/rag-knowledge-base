@@ -27,6 +27,9 @@ jobs:
         run: npm run typecheck
 
       - name: Run tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rag_kb
+          CLERK_SECRET_KEY : rag_test
         run: npm test
 
       - name: Build

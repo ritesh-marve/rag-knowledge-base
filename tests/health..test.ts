@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/api/app.js';
 
 describe('Health endpoints', () => {
-    const app = createApp();
+    const app = createApp({ checkDatabaseHealth: async () => true });
 
     it('GET /health returns 200 ok', async () => {
         const res = await request(app).get('/health');

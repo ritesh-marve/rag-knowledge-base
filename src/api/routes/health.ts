@@ -1,7 +1,13 @@
 import { Router } from 'express';
+import { checkDatabaseHealth } from '../../db/index.js';
 
-export function createHealthRouter(): Router {
+export interface HealthRouterDeps {
+    checkDatabaseHealth?: () => Promise<boolean>;
+}
+
+export function createHealthRouter(deps: HealthRouterDeps = {}): Router {
     const router = Router();
+    const isDbHealthy = deps.checkDatabaseHealth ?? checkDatabaseHealth;
 
     router.get('/health', (_req, res) => {
         res.status(200).json({ status: 'ok', service: 'api' });
@@ -11,11 +17,14 @@ export function createHealthRouter(): Router {
         res.status(200).json({ status: 'ok', service: 'api' });
     });
 
-    router.get('/health/ready', (_req, res) => {
-        res.status(200).json({
-            status: 'ok',
+    router.get('/health/ready', async (_req, res) => {
+        const dbOk = await isDbHealthy();
+        const status = dbOk ? 'ok' : 'degraded';
+
+        res.status(dbOk ? 200 : 503).json({
+            status,
             checks: {
-                database: 'not_configured',
+                database: dbOk ? 'ok' : 'unreachable',
                 redis: 'not_configured',
             },
         });
