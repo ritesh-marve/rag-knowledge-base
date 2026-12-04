@@ -5,7 +5,7 @@ describe('parseEnv', () => {
     it('applies defaults for optional variables', () => {
         const parsed = parseEnv({
             DATABASE_URL:
-                'postgresql: //postgres:postgres@localhost:5432/rag_kb',
+                'postgresql://postgres:postgres@localhost:5432/rag_kb',
             CLERK_SECRET_KEY: 'rag_test',
         });
         expect(parsed.NODE_ENV).toBe('development');

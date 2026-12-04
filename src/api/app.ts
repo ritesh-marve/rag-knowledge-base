@@ -9,8 +9,6 @@ export function createApp(deps: HealthRouterDeps = {}) {
     const app = express();
 
     app.disable('x-powered-by');
-    app.use(express.json({ limit: '1mb' }));
-
     app.use(
         pinoHttp({
             logger,
@@ -25,6 +23,7 @@ export function createApp(deps: HealthRouterDeps = {}) {
             },
         }),
     );
+    app.use(express.json({ limit: '1mb' }));
 
     app.use(createHealthRouter(deps));
 
