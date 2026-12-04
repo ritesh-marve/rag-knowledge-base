@@ -4,6 +4,8 @@ import { pinoHttp } from 'pino-http';
 import { logger } from '../shared/logger.js';
 import { createHealthRouter, type HealthRouterDeps } from './routes/health.js';
 import { AppError } from '../shared/error.js';
+import { createAuthMiddleware } from './middleware/auth.js';
+import { createDocumentsRouter } from './routes/documents.js';
 
 export function createApp(deps: HealthRouterDeps = {}) {
     const app = express();
@@ -26,6 +28,10 @@ export function createApp(deps: HealthRouterDeps = {}) {
     app.use(express.json({ limit: '1mb' }));
 
     app.use(createHealthRouter(deps));
+
+    app.use('/api/v1', createAuthMiddleware());
+
+    app.use(createDocumentsRouter());
 
     app.use((req, res) => {
         res.status(404).json({
