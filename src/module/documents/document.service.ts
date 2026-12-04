@@ -5,7 +5,7 @@ import {
     insertDocument,
 } from './document.repository.js';
 
-const MAX_DOCUMENT_SIZE_BYTES = 20 * 1024 * 1024;
+const MAX_DOCUMENT_SIZE_BYTES = 5 * 1024 * 1024;
 const MAX_ACTIVE_DOCUMENTS = 50;
 
 const SUPPORTED_CONTENT_TYPES = new Set([

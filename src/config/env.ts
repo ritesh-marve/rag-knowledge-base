@@ -9,6 +9,9 @@ const envSchema = z.object({
         .default('info'),
     DATABASE_URL: z.string().min(1),
     CLERK_SECRET_KEY: z.string().min(1),
+    SUPABASE_URL: z.string().url(),
+    SUPABASE_SECRET_KEY: z.string().min(1),
+    SUPABASE_DOCUMENTS_BUCKET: z.string().min(1).default('documents')
 });
 
 export type Env = z.infer<typeof envSchema>;
