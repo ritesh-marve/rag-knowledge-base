@@ -8,6 +8,7 @@ const envSchema = z.object({
         .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
         .default('info'),
     DATABASE_URL: z.string().min(1),
+    REDIS_URL: z.string().url(),
     CLERK_SECRET_KEY: z.string().min(1),
     SUPABASE_URL: z.string().url(),
     SUPABASE_SECRET_KEY: z.string().min(1),

@@ -49,3 +49,47 @@ export async function insertDocument(input: InsertDocumentInput) {
 
     return document;
 }
+
+export async function findDocumentInWorkspace(
+    documentId: string,
+    workspaceId: string,
+) {
+    const [document] = await db
+        .select()
+        .from(documents)
+        .where(
+            and(
+                eq(documents.id, documentId),
+                eq(documents.workspaceId, workspaceId),
+            ),
+        )
+        .limit(1);
+
+    return document ?? null;
+}
+
+
+export async function markDocumentQueued(
+    documentId: string,
+    workspaceId: string,
+) {
+    const [document] = await db
+        .update(documents)
+        .set({
+            status: 'queued',
+            updatedAt: new Date(),
+        })
+        .where(
+            and(
+                eq(documents.id, documentId),
+                eq(documents.workspaceId, workspaceId),
+                eq(documents.status, 'pending_upload'),
+            ),
+        )
+        .returning({
+            id: documents.id,
+            status: documents.status,
+        });
+
+    return document ?? null;
+}

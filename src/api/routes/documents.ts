@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { getAuthContext, requireRole } from '../middleware/auth.js';
 import { createUploadIntent } from '../../module/documents/document.service.js';
+import { completeDocumentUpload } from '../../module/documents/document-completion.service.js';
 
 const createUploadIntentSchema = z.object({
     filename: z.string().trim().min(1).max(255),
@@ -21,13 +22,13 @@ export function createDocumentsRouter(): Router {
         requireRole('owner'),
         async (req, res, next) => {
             try {
-                const result = createUploadIntentSchema.safeParse(req.body);
+                const validation = createUploadIntentSchema.safeParse(req.body);
 
-                if (!result.success) {
+                if (!validation.success) {
                     return res.status(400).json({
                         error: {
                             code: 'VALIDATION_ERROR',
-                            message: result.error.issues[0]?.message ?? 'Invalid request body',
+                            message: validation.error.issues[0]?.message ?? 'Invalid request body',
                             requestId: req.id,
                         },
                     });
@@ -35,20 +36,22 @@ export function createDocumentsRouter(): Router {
 
                 const { workspaceId } = getAuthContext(req);
 
-                const document = await createUploadIntent({
+                const uploadIntent = await createUploadIntent({
                     workspaceId,
-                    ...result.data,
+                    ...validation.data,
                 });
 
                 req.log.info(
-                    { documentId: document.id, status: document.status },
+                    { documentId: uploadIntent.document.id, status: uploadIntent.document.status },
                     'Upload intent created',
                 );
 
                 return res.status(201).json({
-                    documentId: document.id,
-                    status: document.status,
+                    documentId: uploadIntent.document.id,
+                    status: uploadIntent.document.status,
+                    upload: uploadIntent.upload,
                 });
+
 
             } catch (error) {
                 next(error);
@@ -56,5 +59,47 @@ export function createDocumentsRouter(): Router {
         },
     );
 
+    router.post(
+        '/api/v1/documents/:documentId/complete',
+        requireRole('owner'),
+        async (req, res, next) => {
+            try {
+                const { documentId } = req.params;
+
+                if (typeof documentId !== 'string' || documentId.length === 0) {
+                    return res.status(400).json({
+                        error: {
+                            code: 'VALIDATION_ERROR',
+                            message: 'A valid document ID is required',
+                            requestId: req.id,
+                        },
+                    });
+                }
+
+                const { workspaceId } = getAuthContext(req);
+
+                const document = await completeDocumentUpload(
+                    documentId,
+                    workspaceId,
+                );
+
+                req.log.info(
+                    { documentId: document.id, status: document.status },
+                    'Document upload confirmed',
+                );
+
+                return res.status(202).json({
+                    documentId: document.id,
+                    status: document.status,
+                });
+            } catch (error) {
+                next(error);
+            }
+        },
+    );
+
+
+
     return router;
 }
+

@@ -4,6 +4,7 @@ import {
     countActiveDocuments,
     insertDocument,
 } from './document.repository.js';
+import { createDocumentSignedUpload } from '../../storage/storage.service.js';
 
 const MAX_DOCUMENT_SIZE_BYTES = 5 * 1024 * 1024;
 const MAX_ACTIVE_DOCUMENTS = 50;
@@ -31,7 +32,7 @@ export async function createUploadIntent(
         throw new AppError(
             400,
             'VALIDATION_ERROR',
-            'Document size must be between 1 byte and 20 MB',
+            'Document size must be between 1 byte and 5 MB',
         );
     }
 
@@ -57,11 +58,15 @@ export async function createUploadIntent(
 
     const storageKey = `workspaces/${input.workspaceId}/documents/${randomUUID()}`;
 
-    return insertDocument({
+    const upload = await createDocumentSignedUpload(storageKey);
+
+    const document = await insertDocument({
         workspaceId: input.workspaceId,
         filename: input.filename,
         contentType: input.contentType,
         sizeBytes: input.sizeBytes,
         storageKey,
     });
+
+    return { document, upload };
 }
