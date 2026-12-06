@@ -161,3 +161,34 @@ export async function markDocumentDeleting(
 
     return document ?? null;
 }
+
+export async function claimDocumentForProcessing(
+    documentId: string,
+    workspaceId: string,
+) {
+    const [document] = await db
+        .update(documents)
+        .set({
+            status: 'processing',
+            errorCode: null,
+            updatedAt: new Date(),
+        })
+        .where(
+            and(
+                eq(documents.id, documentId),
+                eq(documents.workspaceId, workspaceId),
+                eq(documents.status, 'queued'),
+            ),
+        )
+        .returning({
+            id: documents.id,
+            workspaceId: documents.workspaceId,
+            originalFilename: documents.originalFilename,
+            contentType: documents.contentType,
+            sizeBytes: documents.sizeBytes,
+            storageKey: documents.storageKey,
+            status: documents.status,
+        });
+
+    return document ?? null;
+}

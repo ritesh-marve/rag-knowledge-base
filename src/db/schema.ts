@@ -1,4 +1,6 @@
+import { type SQL, sql } from 'drizzle-orm';
 import {
+    customType,
     index,
     integer,
     pgEnum,
@@ -7,7 +9,9 @@ import {
     timestamp,
     uniqueIndex,
     uuid,
+    vector,
 } from 'drizzle-orm/pg-core';
+
 
 export const workspaceRoleEnum = pgEnum('workspace_role', ['owner', 'member']);
 
@@ -70,5 +74,76 @@ export const documents = pgTable(
         ),
         index('documents_workspace_id_idx').on(table.workspaceId),
         index('documents_workspace_status_idx').on(table.workspaceId, table.status),
+    ],
+);
+
+const tsvector = customType<{ data: string }>({
+    dataType() {
+        return 'tsvector';
+    },
+});
+
+export const ingestionRunStatusEnum = pgEnum('ingestion_run_status', [
+    'started',
+    'succeeded',
+    'failed',
+]);
+
+export const documentChunks = pgTable(
+    'document_chunks',
+    {
+        id: uuid('id').defaultRandom().primaryKey(),
+        workspaceId: uuid('workspace_id')
+            .notNull()
+            .references(() => workspaces.id, { onDelete: 'cascade' }),
+        documentId: uuid('document_id')
+            .notNull()
+            .references(() => documents.id, { onDelete: 'cascade' }),
+        chunkIndex: integer('chunk_index').notNull(),
+        content: text('content').notNull(),
+        pageNumber: integer('page_number'),
+        sectionTitle: text('section_title'),
+        embedding: vector('embedding', { dimensions: 1536 }).notNull(),
+        ftsVector: tsvector('fts_vector')
+            .generatedAlwaysAs(
+                (): SQL => sql`to_tsvector('english', ${documentChunks.content})`,
+            )
+            .notNull(),
+        createdAt: timestamp('created_at', { withTimezone: true })
+            .defaultNow()
+            .notNull(),
+    },
+    (table) => [
+        uniqueIndex('document_chunks_doc_chunk_idx').on(
+            table.documentId,
+            table.chunkIndex,
+        ),
+        index('document_chunks_workspace_id_idx').on(table.workspaceId),
+        index('document_chunks_embedding_idx').using(
+            'hnsw',
+            table.embedding.op('vector_cosine_ops'),
+        ),
+        index('document_chunks_fts_idx').using('gin', table.ftsVector),
+    ],
+);
+
+export const ingestionRuns = pgTable(
+    'ingestion_runs',
+    {
+        id: uuid('id').defaultRandom().primaryKey(),
+        documentId: uuid('document_id')
+            .notNull()
+            .references(() => documents.id, { onDelete: 'cascade' }),
+        jobId: text('job_id').notNull(),
+        status: ingestionRunStatusEnum('status').default('started').notNull(),
+        attempt: integer('attempt').notNull(),
+        startedAt: timestamp('started_at', { withTimezone: true })
+            .defaultNow()
+            .notNull(),
+        finishedAt: timestamp('finished_at', { withTimezone: true }),
+        failureReason: text('failure_reason'),
+    },
+    (table) => [
+        index('ingestion_runs_document_id_idx').on(table.documentId),
     ],
 );
