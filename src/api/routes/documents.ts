@@ -1,7 +1,13 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { getAuthContext, requireRole } from '../middleware/auth.js';
-import { createUploadIntent } from '../../module/documents/document.service.js';
+import {
+    createUploadIntent,
+    deleteDocument,
+    getDocument,
+    listDocuments,
+} from '../../module/documents/document.service.js';
+import { AppError } from '../../shared/error.js';
 import { completeDocumentUpload } from '../../module/documents/document-completion.service.js';
 
 const createUploadIntentSchema = z.object({
@@ -13,6 +19,15 @@ const createUploadIntentSchema = z.object({
     ]),
     sizeBytes: z.number().int().positive(),
 });
+
+function parseDocumentId(rawId: unknown): string {
+    const result = z.string().uuid().safeParse(rawId);
+    if (!result.success) {
+        throw new AppError(400, 'VALIDATION_ERROR', 'A valid document ID is required');
+    }
+    return result.data;
+}
+
 
 export function createDocumentsRouter(): Router {
     const router = Router();
@@ -64,9 +79,9 @@ export function createDocumentsRouter(): Router {
         requireRole('owner'),
         async (req, res, next) => {
             try {
-                const { documentId } = req.params;
+                const idValidation = z.string().uuid().safeParse(req.params.documentId);
 
-                if (typeof documentId !== 'string' || documentId.length === 0) {
+                if (!idValidation.success) {
                     return res.status(400).json({
                         error: {
                             code: 'VALIDATION_ERROR',
@@ -75,6 +90,8 @@ export function createDocumentsRouter(): Router {
                         },
                     });
                 }
+
+                const documentId = idValidation.data;
 
                 const { workspaceId } = getAuthContext(req);
 
@@ -97,6 +114,52 @@ export function createDocumentsRouter(): Router {
             }
         },
     );
+
+    router.get('/api/v1/documents', async (req, res, next) => {
+        try {
+            const { workspaceId } = getAuthContext(req);
+            const documents = await listDocuments(workspaceId);
+            return res.status(200).json({ documents });
+        } catch (error) {
+            next(error);
+        }
+    });
+
+    router.get('/api/v1/documents/:documentId', async (req, res, next) => {
+        try {
+            const documentId = parseDocumentId(req.params.documentId);
+            const { workspaceId } = getAuthContext(req);
+            const document = await getDocument(documentId, workspaceId);
+            return res.status(200).json({ document });
+        } catch (error) {
+            next(error);
+        }
+    });
+
+    router.delete(
+        '/api/v1/documents/:documentId',
+        requireRole('owner'),
+        async (req, res, next) => {
+            try {
+                const documentId = parseDocumentId(req.params.documentId);
+                const { workspaceId } = getAuthContext(req);
+                const document = await deleteDocument(documentId, workspaceId);
+
+                req.log.info(
+                    { documentId: document.id, status: document.status },
+                    'Document marked for deletion',
+                );
+
+                return res.status(202).json({
+                    documentId: document.id,
+                    status: document.status,
+                });
+            } catch (error) {
+                next(error);
+            }
+        },
+    );
+
 
 
 

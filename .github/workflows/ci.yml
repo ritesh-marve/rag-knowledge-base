@@ -29,7 +29,10 @@ jobs:
       - name: Run tests
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rag_kb
-          CLERK_SECRET_KEY : rag_test
+          REDIS_URL: redis://localhost:6379
+          CLERK_SECRET_KEY: rag_test
+          SUPABASE_URL: https://example.supabase.co
+          SUPABASE_SECRET_KEY: sb_secret_test
         run: npm test
 
       - name: Build

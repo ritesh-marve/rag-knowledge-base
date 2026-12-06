@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { AppError } from '../../shared/error.js';
 import {
     countActiveDocuments,
+    findDocumentInWorkspace,
+    findSafeDocumentInWorkspace,
     insertDocument,
+    listWorkspaceDocuments,
+    markDocumentDeleting,
 } from './document.repository.js';
 import { createDocumentSignedUpload } from '../../storage/storage.service.js';
 
@@ -69,4 +73,37 @@ export async function createUploadIntent(
     });
 
     return { document, upload };
+}
+
+
+
+export async function listDocuments(workspaceId: string) {
+    return listWorkspaceDocuments(workspaceId);
+}
+
+export async function getDocument(documentId: string, workspaceId: string) {
+    const document = await findSafeDocumentInWorkspace(documentId, workspaceId);
+
+    if (!document) {
+        throw new AppError(404, 'DOCUMENT_NOT_FOUND', 'Document not found');
+    }
+
+    return document;
+}
+
+export async function deleteDocument(documentId: string, workspaceId: string) {
+    const deleted = await markDocumentDeleting(documentId, workspaceId);
+    if (deleted) {
+        return deleted;
+    }
+
+    const existing = await findDocumentInWorkspace(documentId, workspaceId);
+    if (!existing) {
+        throw new AppError(404, 'DOCUMENT_NOT_FOUND', 'Document not found');
+    }
+
+    return {
+        id: existing.id,
+        status: existing.status,
+    };
 }

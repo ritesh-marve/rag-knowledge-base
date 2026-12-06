@@ -1,0 +1,158 @@
+import request from 'supertest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../src/module/documents/document.repository.js', () => ({
+    countActiveDocuments: vi.fn(),
+    insertDocument: vi.fn(),
+    findDocumentInWorkspace: vi.fn(),
+    markDocumentQueued: vi.fn(),
+    listWorkspaceDocuments: vi.fn(),
+    findSafeDocumentInWorkspace: vi.fn(),
+    markDocumentDeleting: vi.fn(),
+}));
+
+vi.mock('../src/storage/storage.service.js', () => ({
+    createDocumentSignedUpload: vi.fn(),
+    documentObjectExists: vi.fn(),
+}));
+
+vi.mock('../src/queue/documentIngestion.queue.js', () => ({
+    documentIngestionQueue: { add: vi.fn() },
+}));
+
+import { createApp } from '../src/api/app.js';
+import * as repo from '../src/module/documents/document.repository.js';
+import * as storage from '../src/storage/storage.service.js';
+
+const WORKSPACE_A = '11111111-1111-4111-8111-111111111111';
+const DOC_ID = '22222222-2222-4222-8222-222222222222';
+
+function makeTestApp() {
+    return createApp({
+        checkDatabaseHealth: async () => true,
+        auth: {
+            verifyToken: async (token) => {
+                if (token === 'owner-token') {
+                    return { clerkUserId: 'user_1', clerkOrgId: 'org_a', orgRole: 'org:admin' };
+                }
+                if (token === 'member-token') {
+                    return { clerkUserId: 'user_2', clerkOrgId: 'org_a', orgRole: 'org:member' };
+                }
+                throw new Error('bad token');
+            },
+            resolveWorkspace: async () => WORKSPACE_A,
+        },
+    });
+}
+
+describe('Documents API', () => {
+    const app = makeTestApp();
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('rejects unauthenticated requests with 401', async () => {
+        const res = await request(app).get('/api/v1/documents');
+        expect(res.status).toBe(401);
+        expect(res.body.error.code).toBe('UNAUTHENTICATED');
+    });
+
+    it('blocks members from creating upload intents (403)', async () => {
+        const res = await request(app)
+            .post('/api/v1/documents/upload-intents')
+            .set('Authorization', 'Bearer member-token')
+            .send({
+                filename: 'policy.pdf',
+                contentType: 'application/pdf',
+                sizeBytes: 1024,
+            });
+
+        expect(res.status).toBe(403);
+        expect(res.body.error.code).toBe('FORBIDDEN');
+    });
+
+    it('blocks members from deleting documents (403)', async () => {
+        const res = await request(app)
+            .delete(`/api/v1/documents/${DOC_ID}`)
+            .set('Authorization', 'Bearer member-token');
+
+        expect(res.status).toBe(403);
+        expect(res.body.error.code).toBe('FORBIDDEN');
+    });
+
+    it('rejects files larger than 5 MB (400)', async () => {
+        const res = await request(app)
+            .post('/api/v1/documents/upload-intents')
+            .set('Authorization', 'Bearer owner-token')
+            .send({
+                filename: 'huge.pdf',
+                contentType: 'application/pdf',
+                sizeBytes: 6 * 1024 * 1024,
+            });
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    });
+
+    it('rejects when workspace has 50 active documents (409)', async () => {
+        vi.mocked(repo.countActiveDocuments).mockResolvedValue(50);
+
+        const res = await request(app)
+            .post('/api/v1/documents/upload-intents')
+            .set('Authorization', 'Bearer owner-token')
+            .send({
+                filename: 'handbook.md',
+                contentType: 'text/markdown',
+                sizeBytes: 512,
+            });
+
+        expect(res.status).toBe(409);
+        expect(res.body.error.code).toBe('DOCUMENT_LIMIT_REACHED');
+    });
+
+    it('allows owner to create an upload intent (201)', async () => {
+        vi.mocked(repo.countActiveDocuments).mockResolvedValue(2);
+        vi.mocked(storage.createDocumentSignedUpload).mockResolvedValue({
+            bucket: 'documents',
+            path: `workspaces/${WORKSPACE_A}/documents/${DOC_ID}`,
+            token: 'signed-token',
+        });
+        vi.mocked(repo.insertDocument).mockResolvedValue({
+            id: DOC_ID,
+            status: 'pending_upload',
+        });
+
+        const res = await request(app)
+            .post('/api/v1/documents/upload-intents')
+            .set('Authorization', 'Bearer owner-token')
+            .send({
+                filename: 'handbook.md',
+                contentType: 'text/markdown',
+                sizeBytes: 512,
+            });
+
+        expect(res.status).toBe(201);
+        expect(res.body).toEqual({
+            documentId: DOC_ID,
+            status: 'pending_upload',
+            upload: {
+                bucket: 'documents',
+                path: `workspaces/${WORKSPACE_A}/documents/${DOC_ID}`,
+                token: 'signed-token',
+            },
+        });
+    });
+
+    it('returns 404 when document is not in the caller workspace', async () => {
+        vi.mocked(repo.findSafeDocumentInWorkspace).mockResolvedValue(null as never);
+
+        const res = await request(app)
+            .get(`/api/v1/documents/${DOC_ID}`)
+            .set('Authorization', 'Bearer member-token');
+
+        expect(res.status).toBe(404);
+        expect(res.body.error.code).toBe('DOCUMENT_NOT_FOUND');
+        expect(repo.findSafeDocumentInWorkspace).toHaveBeenCalledWith(DOC_ID, WORKSPACE_A);
+    });
+});

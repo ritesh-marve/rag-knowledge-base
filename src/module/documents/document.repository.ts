@@ -1,6 +1,6 @@
 import { db } from '../../db/index.js';
 import { documents } from '../../db/schema.js';
-import { and, count, eq, ne } from 'drizzle-orm';
+import { and, count, eq, ne, desc } from 'drizzle-orm';
 
 export async function countActiveDocuments(
     workspaceId: string,
@@ -84,6 +84,74 @@ export async function markDocumentQueued(
                 eq(documents.id, documentId),
                 eq(documents.workspaceId, workspaceId),
                 eq(documents.status, 'pending_upload'),
+            ),
+        )
+        .returning({
+            id: documents.id,
+            status: documents.status,
+        });
+
+    return document ?? null;
+}
+
+const safeDocumentColumns = {
+    id: documents.id,
+    originalFilename: documents.originalFilename,
+    contentType: documents.contentType,
+    sizeBytes: documents.sizeBytes,
+    status: documents.status,
+    errorCode: documents.errorCode,
+    createdAt: documents.createdAt,
+    updatedAt: documents.updatedAt,
+};
+
+export async function listWorkspaceDocuments(workspaceId: string) {
+    return db
+        .select(safeDocumentColumns)
+        .from(documents)
+        .where(
+            and(
+                eq(documents.workspaceId, workspaceId),
+                ne(documents.status, 'deleting'),
+            ),
+        )
+        .orderBy(desc(documents.createdAt));
+}
+
+export async function findSafeDocumentInWorkspace(
+    documentId: string,
+    workspaceId: string,
+) {
+    const [document] = await db
+        .select(safeDocumentColumns)
+        .from(documents)
+        .where(
+            and(
+                eq(documents.id, documentId),
+                eq(documents.workspaceId, workspaceId),
+                ne(documents.status, 'deleting'),
+            ),
+        )
+        .limit(1);
+
+    return document ?? null;
+}
+
+export async function markDocumentDeleting(
+    documentId: string,
+    workspaceId: string,
+) {
+    const [document] = await db
+        .update(documents)
+        .set({
+            status: 'deleting',
+            updatedAt: new Date(),
+        })
+        .where(
+            and(
+                eq(documents.id, documentId),
+                eq(documents.workspaceId, workspaceId),
+                ne(documents.status, 'deleting'),
             ),
         )
         .returning({

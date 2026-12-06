@@ -6,7 +6,10 @@ describe('parseEnv', () => {
         const parsed = parseEnv({
             DATABASE_URL:
                 'postgresql://postgres:postgres@localhost:5432/rag_kb',
+            REDIS_URL: 'redis://localhost:6379',
             CLERK_SECRET_KEY: 'rag_test',
+            SUPABASE_URL: 'https://example.supabase.co',
+            SUPABASE_SECRET_KEY: 'sb_secret_test',
         });
         expect(parsed.NODE_ENV).toBe('development');
         expect(parsed.PORT).toBe(3000);
