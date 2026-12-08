@@ -10,6 +10,7 @@ describe('parseEnv', () => {
             CLERK_SECRET_KEY: 'rag_test',
             SUPABASE_URL: 'https://example.supabase.co',
             SUPABASE_SECRET_KEY: 'sb_secret_test',
+            OPENAI_API_KEY: 'sk-placeholder',
         });
         expect(parsed.NODE_ENV).toBe('development');
         expect(parsed.PORT).toBe(3000);

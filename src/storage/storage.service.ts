@@ -53,3 +53,27 @@ export async function documentObjectExists(
         );
     }
 }
+
+
+export async function downloadDocumentObject(
+    storageKey: string,
+): Promise<Uint8Array> {
+    const { data, error } = await supabaseStorage.storage
+        .from(env.SUPABASE_DOCUMENTS_BUCKET)
+        .download(storageKey);
+
+    if (error || !data) {
+        logger.error(
+            { err: error },
+            'Failed to download document object for ingestion',
+        );
+
+        throw new AppError(
+            502,
+            'INTERNAL_ERROR',
+            'Unable to download document for processing',
+        );
+    }
+
+    return new Uint8Array(await data.arrayBuffer());
+} 

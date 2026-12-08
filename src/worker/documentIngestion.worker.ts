@@ -1,14 +1,27 @@
 import { type Job, Worker } from 'bullmq';
-import { claimDocumentForProcessing } from '../module/documents/document.repository.js';
+import { OpenAiEmbeddingProvider } from '../ai/openai-embedding.provider.js';
+import type { EmbeddingProvider } from '../ai/provider.types.js';
+import { chunkExtractedUnits } from '../ingestion/chunker.js';
+import { extractDocumentText } from '../ingestion/extractors/index.js';
+import {
+    claimDocumentForProcessing,
+    saveDocumentChunksAndMarkReady,
+} from '../module/documents/document.repository.js';
 import {
     DOCUMENT_INGESTION_QUEUE,
     type DocumentIngestionJob,
 } from '../queue/documentIngestion.queue.js';
 import { queueRedis } from '../queue/redis.js';
 import { logger } from '../shared/logger.js';
+import { downloadDocumentObject } from '../storage/storage.service.js';
+
+export interface IngestionWorkerDeps {
+    embeddingProvider?: EmbeddingProvider;
+}
 
 export async function processDocumentIngestionJob(
     job: Job<DocumentIngestionJob>,
+    deps: IngestionWorkerDeps = {},
 ): Promise<void> {
     const { documentId, workspaceId } = job.data;
 
@@ -21,24 +34,55 @@ export async function processDocumentIngestionJob(
         return;
     }
 
+    const fileBytes = await downloadDocumentObject(document.storageKey);
+    const units = await extractDocumentText(document.contentType, fileBytes);
+    const chunks = chunkExtractedUnits(units);
+
+    if (chunks.length === 0) {
+        throw new Error('Document produced zero chunks');
+    }
+
+    const embedder = deps.embeddingProvider ?? new OpenAiEmbeddingProvider();
+    const { vectors, model, totalTokens } = await embedder.embedTexts(
+        chunks.map((c) => c.content),
+    );
+
+    if (vectors.length !== chunks.length) {
+        throw new Error('Embedding count mismatch');
+    }
+
+    const chunksWithEmbeddings = chunks.map((chunk, index) => {
+        const embedding = vectors[index];
+        if (!embedding) {
+            throw new Error(`Missing embedding at index ${index}`);
+        }
+        return { ...chunk, embedding };
+    });
+
+    const markedReady = await saveDocumentChunksAndMarkReady({
+        documentId: document.id,
+        workspaceId: document.workspaceId,
+        chunks: chunksWithEmbeddings,
+    });
+
     logger.info(
         {
             jobId: job.id,
             documentId: document.id,
             workspaceId: document.workspaceId,
-            contentType: document.contentType,
+            chunkCount: chunks.length,
+            model,
+            totalTokens,
+            markedReady,
         },
-        'Claimed document for ingestion',
+        'Document ingested and marked ready',
     );
-
-    // Steps 4-7 will go here:
-    // download -> extract -> chunk -> embed -> store vectors -> mark ready
 }
 
-export function createDocumentIngestionWorker() {
+export function createDocumentIngestionWorker(deps: IngestionWorkerDeps = {}) {
     const worker = new Worker<DocumentIngestionJob>(
         DOCUMENT_INGESTION_QUEUE,
-        processDocumentIngestionJob,
+        (job) => processDocumentIngestionJob(job, deps),
         {
             connection: queueRedis,
             concurrency: 2,

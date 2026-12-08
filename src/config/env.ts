@@ -12,7 +12,9 @@ const envSchema = z.object({
     CLERK_SECRET_KEY: z.string().min(1),
     SUPABASE_URL: z.string().url(),
     SUPABASE_SECRET_KEY: z.string().min(1),
-    SUPABASE_DOCUMENTS_BUCKET: z.string().min(1).default('documents')
+    SUPABASE_DOCUMENTS_BUCKET: z.string().min(1).default('documents'),
+    OPENAI_API_KEY: z.string().min(1),
+    OPENAI_EMBEDDING_MODEL: z.string().min(1).default('text-embedding-3-small'),
 });
 
 export type Env = z.infer<typeof envSchema>;

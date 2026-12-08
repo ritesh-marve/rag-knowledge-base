@@ -1,5 +1,5 @@
 import { db } from '../../db/index.js';
-import { documents } from '../../db/schema.js';
+import { documentChunks, documents } from '../../db/schema.js';
 import { and, count, eq, ne, desc } from 'drizzle-orm';
 
 export async function countActiveDocuments(
@@ -191,4 +191,67 @@ export async function claimDocumentForProcessing(
         });
 
     return document ?? null;
+}
+
+
+
+export interface ChunkWithEmbedding {
+    chunkIndex: number;
+    content: string;
+    pageNumber: number | null;
+    sectionTitle: string | null;
+    embedding: number[];
+}
+
+export async function saveDocumentChunksAndMarkReady(input: {
+    documentId: string;
+    workspaceId: string;
+    chunks: ChunkWithEmbedding[];
+}): Promise<boolean> {
+    return db.transaction(async (tx) => {
+        await tx
+            .delete(documentChunks)
+            .where(
+                and(
+                    eq(documentChunks.documentId, input.documentId),
+                    eq(documentChunks.workspaceId, input.workspaceId),
+                ),
+            );
+
+        if (input.chunks.length > 0) {
+            const batchSize = 100;
+            for (let i = 0; i < input.chunks.length; i += batchSize) {
+                const batch = input.chunks.slice(i, i + batchSize);
+                await tx.insert(documentChunks).values(
+                    batch.map((chunk) => ({
+                        workspaceId: input.workspaceId,
+                        documentId: input.documentId,
+                        chunkIndex: chunk.chunkIndex,
+                        content: chunk.content,
+                        pageNumber: chunk.pageNumber,
+                        sectionTitle: chunk.sectionTitle,
+                        embedding: chunk.embedding,
+                    })),
+                );
+            }
+        }
+
+        const [updated] = await tx
+            .update(documents)
+            .set({
+                status: 'ready',
+                errorCode: null,
+                updatedAt: new Date(),
+            })
+            .where(
+                and(
+                    eq(documents.id, input.documentId),
+                    eq(documents.workspaceId, input.workspaceId),
+                    eq(documents.status, 'processing'),
+                ),
+            )
+            .returning({ id: documents.id });
+
+        return Boolean(updated);
+    });
 }
