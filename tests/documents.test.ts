@@ -20,8 +20,13 @@ vi.mock('../src/queue/documentIngestion.queue.js', () => ({
     documentIngestionQueue: { add: vi.fn() },
 }));
 
+vi.mock('../src/queue/documentDeletion.queue.js', () => ({
+    documentDeletionQueue: { add: vi.fn() },
+}));
+
 import { createApp } from '../src/api/app.js';
 import * as repo from '../src/module/documents/document.repository.js';
+import { documentDeletionQueue } from '../src/queue/documentDeletion.queue.js';
 import * as storage from '../src/storage/storage.service.js';
 
 const WORKSPACE_A = '11111111-1111-4111-8111-111111111111';
@@ -154,5 +159,28 @@ describe('Documents API', () => {
         expect(res.status).toBe(404);
         expect(res.body.error.code).toBe('DOCUMENT_NOT_FOUND');
         expect(repo.findSafeDocumentInWorkspace).toHaveBeenCalledWith(DOC_ID, WORKSPACE_A);
+    });
+
+    it('allows owner to delete a document and enqueues cleanup (202)', async () => {
+        vi.mocked(repo.markDocumentDeleting).mockResolvedValue({
+            id: DOC_ID,
+            status: 'deleting',
+        } as never);
+
+        const res = await request(app)
+            .delete(`/api/v1/documents/${DOC_ID}`)
+            .set('Authorization', 'Bearer owner-token');
+
+        expect(res.status).toBe(202);
+        expect(res.body).toEqual({
+            documentId: DOC_ID,
+            status: 'deleting',
+        });
+        expect(repo.markDocumentDeleting).toHaveBeenCalledWith(DOC_ID, WORKSPACE_A);
+        expect(documentDeletionQueue.add).toHaveBeenCalledWith(
+            'delete-document',
+            { documentId: DOC_ID, workspaceId: WORKSPACE_A },
+            { jobId: `delete-${DOC_ID}` },
+        );
     });
 });

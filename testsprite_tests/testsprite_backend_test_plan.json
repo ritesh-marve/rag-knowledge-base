@@ -1,0 +1,42 @@
+[
+  {
+    "id": "TC001",
+    "title": "health endpoint process status",
+    "description": "Send GET /health without authentication and verify it returns HTTP 200 with a successful process status and service name."
+  },
+  {
+    "id": "TC002",
+    "title": "live endpoint process liveness",
+    "description": "Send GET /health/live without authentication and verify it returns HTTP 200 with a successful process liveness status and service name."
+  },
+  {
+    "id": "TC003",
+    "title": "ready endpoint dependency status",
+    "description": "Send GET /health/ready without authentication. Verify HTTP 200 and healthy database and Redis checks when both dependencies are available, and HTTP 503 with the unhealthy dependency identified when either is unavailable."
+  },
+  {
+    "id": "TC004",
+    "title": "create document upload intent",
+    "description": "Test POST /api/v1/documents/upload-intents with an owner token and valid supported file metadata within the size and workspace quotas; verify HTTP 201, a pending document, and signed upload details. Also verify invalid metadata or unsupported content types return 400, a reached document quota returns 409, missing authentication returns 401, and insufficient workspace role returns 403."
+  },
+  {
+    "id": "TC005",
+    "title": "complete document upload",
+    "description": "Test POST /api/v1/documents/:documentId/complete for an owner and a document whose object is confirmed in storage; verify HTTP 202 and queued status. Verify malformed IDs return 400, inaccessible or missing documents return 404, and unconfirmed uploads return 409."
+  },
+  {
+    "id": "TC006",
+    "title": "list workspace documents",
+    "description": "Test GET /api/v1/documents with a valid token and active organization; verify HTTP 200 returns only active documents belonging to that workspace. Verify missing or invalid authentication returns 401 and missing active organization or insufficient workspace access returns 403."
+  },
+  {
+    "id": "TC007",
+    "title": "get workspace document metadata",
+    "description": "Test GET /api/v1/documents/:documentId with a valid workspace token and matching document; verify HTTP 200 returns safe metadata without exposing storage secrets or content. Verify malformed IDs return 400 and missing or cross-workspace documents return 404."
+  },
+  {
+    "id": "TC008",
+    "title": "delete workspace document",
+    "description": "Test DELETE /api/v1/documents/:documentId with an owner token; verify HTTP 202 and deleting status. Verify malformed IDs return 400, missing or inaccessible documents return 404, and a member without owner permission receives 403."
+  }
+]

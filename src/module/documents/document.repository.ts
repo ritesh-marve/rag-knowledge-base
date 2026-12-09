@@ -162,6 +162,49 @@ export async function markDocumentDeleting(
     return document ?? null;
 }
 
+
+export async function findDocumentForDeletion(
+    documentId: string,
+    workspaceId: string,
+) {
+    const [document] = await db
+        .select({
+            id: documents.id,
+            workspaceId: documents.workspaceId,
+            storageKey: documents.storageKey,
+            status: documents.status,
+        })
+        .from(documents)
+        .where(
+            and(
+                eq(documents.id, documentId),
+                eq(documents.workspaceId, workspaceId),
+                eq(documents.status, 'deleting'),
+            ),
+        )
+        .limit(1);
+
+    return document ?? null;
+}
+
+export async function deleteDocumentRecord(
+    documentId: string,
+    workspaceId: string,
+) {
+    const [document] = await db
+        .delete(documents)
+        .where(
+            and(
+                eq(documents.id, documentId),
+                eq(documents.workspaceId, workspaceId),
+                eq(documents.status, 'deleting'),
+            ),
+        )
+        .returning({ id: documents.id });
+
+    return document ?? null;
+}
+
 export async function claimDocumentForProcessing(
     documentId: string,
     workspaceId: string,
@@ -192,6 +235,56 @@ export async function claimDocumentForProcessing(
 
     return document ?? null;
 }
+
+export async function resetDocumentToQueued(
+    documentId: string,
+    workspaceId: string,
+) {
+    const [document] = await db
+        .update(documents)
+        .set({
+            status: 'queued',
+            errorCode: null,
+            updatedAt: new Date(),
+        })
+        .where(
+            and(
+                eq(documents.id, documentId),
+                eq(documents.workspaceId, workspaceId),
+                eq(documents.status, 'processing'),
+            ),
+        )
+        .returning({ id: documents.id });
+
+    return document ?? null;
+}
+
+export async function markDocumentFailed(
+    documentId: string,
+    workspaceId: string,
+    errorCode = 'INGESTION_FAILED',
+) {
+    const [document] = await db
+        .update(documents)
+        .set({
+            status: 'failed',
+            errorCode,
+            updatedAt: new Date(),
+        })
+        .where(
+            and(
+                eq(documents.id, documentId),
+                eq(documents.workspaceId, workspaceId),
+                eq(documents.status, 'processing'),
+            ),
+        )
+        .returning({ id: documents.id });
+
+    return document ?? null;
+}
+
+
+
 
 
 

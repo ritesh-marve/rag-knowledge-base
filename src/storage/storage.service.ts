@@ -76,4 +76,26 @@ export async function downloadDocumentObject(
     }
 
     return new Uint8Array(await data.arrayBuffer());
-} 
+}
+
+
+export async function deleteDocumentObject(
+    storageKey: string,
+): Promise<void> {
+    const { error } = await supabaseStorage.storage
+        .from(env.SUPABASE_DOCUMENTS_BUCKET)
+        .remove([storageKey]);
+
+    if (error) {
+        logger.error(
+            { err: error },
+            'Failed to delete document object',
+        );
+
+        throw new AppError(
+            502,
+            'INTERNAL_ERROR',
+            'Unable to delete document object',
+        );
+    }
+}

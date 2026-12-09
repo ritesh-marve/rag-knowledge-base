@@ -1,16 +1,18 @@
 import { closeDatabase } from '../db/index.js';
 import { queueRedis } from '../queue/redis.js';
 import { logger } from '../shared/logger.js';
+import { createDocumentDeletionWorker } from './documentDeletion.worker.js';
 import { createDocumentIngestionWorker } from './documentIngestion.worker.js';
 
-const worker = createDocumentIngestionWorker();
+const ingestionWorker = createDocumentIngestionWorker();
+const deletionWorker = createDocumentDeletionWorker();
 
-logger.info('Document ingestion worker started');
+logger.info('Document workers started');
 
 async function shutdown(signal: string) {
-    logger.info({ signal }, 'Shutting down worker');
+    logger.info({ signal }, 'Shutting down workers');
     try {
-        await worker.close();
+        await Promise.all([ingestionWorker.close(), deletionWorker.close()]);
         await queueRedis.quit();
         await closeDatabase();
         process.exit(0);

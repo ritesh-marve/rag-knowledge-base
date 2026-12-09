@@ -9,6 +9,7 @@ import {
     markDocumentDeleting,
 } from './document.repository.js';
 import { createDocumentSignedUpload } from '../../storage/storage.service.js';
+import { documentDeletionQueue } from '../../queue/documentDeletion.queue.js';
 
 const MAX_DOCUMENT_SIZE_BYTES = 5 * 1024 * 1024;
 const MAX_ACTIVE_DOCUMENTS = 50;
@@ -91,15 +92,31 @@ export async function getDocument(documentId: string, workspaceId: string) {
     return document;
 }
 
+async function enqueueDocumentDeletion(
+    documentId: string,
+    workspaceId: string,
+): Promise<void> {
+    await documentDeletionQueue.add(
+        'delete-document',
+        { documentId, workspaceId },
+        { jobId: `delete-${documentId}` },
+    );
+}
+
 export async function deleteDocument(documentId: string, workspaceId: string) {
     const deleted = await markDocumentDeleting(documentId, workspaceId);
     if (deleted) {
+        await enqueueDocumentDeletion(deleted.id, workspaceId);
         return deleted;
     }
 
     const existing = await findDocumentInWorkspace(documentId, workspaceId);
     if (!existing) {
         throw new AppError(404, 'DOCUMENT_NOT_FOUND', 'Document not found');
+    }
+
+    if (existing.status === 'deleting') {
+        await enqueueDocumentDeletion(existing.id, workspaceId);
     }
 
     return {

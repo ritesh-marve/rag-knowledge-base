@@ -5,6 +5,8 @@ import { chunkExtractedUnits } from '../ingestion/chunker.js';
 import { extractDocumentText } from '../ingestion/extractors/index.js';
 import {
     claimDocumentForProcessing,
+    markDocumentFailed,
+    resetDocumentToQueued,
     saveDocumentChunksAndMarkReady,
 } from '../module/documents/document.repository.js';
 import {
@@ -34,49 +36,75 @@ export async function processDocumentIngestionJob(
         return;
     }
 
-    const fileBytes = await downloadDocumentObject(document.storageKey);
-    const units = await extractDocumentText(document.contentType, fileBytes);
-    const chunks = chunkExtractedUnits(units);
+    try {
+        const fileBytes = await downloadDocumentObject(document.storageKey);
+        const units = await extractDocumentText(document.contentType, fileBytes);
+        const chunks = chunkExtractedUnits(units);
 
-    if (chunks.length === 0) {
-        throw new Error('Document produced zero chunks');
-    }
-
-    const embedder = deps.embeddingProvider ?? new OpenAiEmbeddingProvider();
-    const { vectors, model, totalTokens } = await embedder.embedTexts(
-        chunks.map((c) => c.content),
-    );
-
-    if (vectors.length !== chunks.length) {
-        throw new Error('Embedding count mismatch');
-    }
-
-    const chunksWithEmbeddings = chunks.map((chunk, index) => {
-        const embedding = vectors[index];
-        if (!embedding) {
-            throw new Error(`Missing embedding at index ${index}`);
+        if (chunks.length === 0) {
+            throw new Error('Document produced zero chunks');
         }
-        return { ...chunk, embedding };
-    });
 
-    const markedReady = await saveDocumentChunksAndMarkReady({
-        documentId: document.id,
-        workspaceId: document.workspaceId,
-        chunks: chunksWithEmbeddings,
-    });
+        const embedder = deps.embeddingProvider ?? new OpenAiEmbeddingProvider();
+        const { vectors, model, totalTokens } = await embedder.embedTexts(
+            chunks.map((c) => c.content),
+        );
 
-    logger.info(
-        {
-            jobId: job.id,
+        if (vectors.length !== chunks.length) {
+            throw new Error('Embedding count mismatch');
+        }
+
+        const chunksWithEmbeddings = chunks.map((chunk, index) => {
+            const embedding = vectors[index];
+            if (!embedding) {
+                throw new Error(`Missing embedding at index ${index}`);
+            }
+            return { ...chunk, embedding };
+        });
+
+        const markedReady = await saveDocumentChunksAndMarkReady({
             documentId: document.id,
             workspaceId: document.workspaceId,
-            chunkCount: chunks.length,
-            model,
-            totalTokens,
-            markedReady,
-        },
-        'Document ingested and marked ready',
-    );
+            chunks: chunksWithEmbeddings,
+        });
+
+        logger.info(
+            {
+                jobId: job.id,
+                documentId: document.id,
+                workspaceId: document.workspaceId,
+                chunkCount: chunks.length,
+                model,
+                totalTokens,
+                markedReady,
+            },
+            'Document ingested and marked ready',
+        );
+    } catch (err) {
+        const maxAttempts = job.opts.attempts ?? 1;
+        const isFinalAttempt = job.attemptsMade + 1 >= maxAttempts;
+
+        if (isFinalAttempt) {
+            await markDocumentFailed(document.id, document.workspaceId);
+        } else {
+            await resetDocumentToQueued(document.id, document.workspaceId);
+        }
+
+        logger.error(
+            {
+                jobId: job.id,
+                documentId: document.id,
+                workspaceId: document.workspaceId,
+                attemptsMade: job.attemptsMade,
+                maxAttempts,
+                isFinalAttempt,
+                err,
+            },
+            'Document ingestion attempt failed',
+        );
+
+        throw err;
+    }
 }
 
 export function createDocumentIngestionWorker(deps: IngestionWorkerDeps = {}) {
