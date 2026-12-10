@@ -1,5 +1,5 @@
 import { type Job, Worker } from 'bullmq';
-import { OpenAiEmbeddingProvider } from '../ai/openai-embedding.provider.js';
+import { createEmbeddingProvider } from '../ai/embedding-provider.factory.js';
 import type { EmbeddingProvider } from '../ai/provider.types.js';
 import { chunkExtractedUnits } from '../ingestion/chunker.js';
 import { extractDocumentText } from '../ingestion/extractors/index.js';
@@ -45,7 +45,7 @@ export async function processDocumentIngestionJob(
             throw new Error('Document produced zero chunks');
         }
 
-        const embedder = deps.embeddingProvider ?? new OpenAiEmbeddingProvider();
+        const embedder = deps.embeddingProvider ?? createEmbeddingProvider();
         const { vectors, model, totalTokens } = await embedder.embedTexts(
             chunks.map((c) => c.content),
         );

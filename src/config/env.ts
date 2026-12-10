@@ -13,8 +13,29 @@ const envSchema = z.object({
     SUPABASE_URL: z.string().url(),
     SUPABASE_SECRET_KEY: z.string().min(1),
     SUPABASE_DOCUMENTS_BUCKET: z.string().min(1).default('documents'),
-    OPENAI_API_KEY: z.string().min(1),
+    EMBEDDING_PROVIDER: z.enum(['openai', 'gemini']).default('openai'),
+    OPENAI_API_KEY: z.string().min(1).optional(),
     OPENAI_EMBEDDING_MODEL: z.string().min(1).default('text-embedding-3-small'),
+    GEMINI_API_KEY: z.string().min(1).optional(),
+    GEMINI_EMBEDDING_MODEL: z.string().min(1).default('gemini-embedding-001'),
+    GEMINI_EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(1536),
+}).superRefine((value, ctx) => {
+    if (value.EMBEDDING_PROVIDER === 'openai' && !value.OPENAI_API_KEY) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['OPENAI_API_KEY'],
+            message: 'OPENAI_API_KEY is required when EMBEDDING_PROVIDER=openai',
+        });
+    }
+
+    if (value.EMBEDDING_PROVIDER === 'gemini' && !value.GEMINI_API_KEY) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['GEMINI_API_KEY'],
+            message: 'GEMINI_API_KEY is required when EMBEDDING_PROVIDER=gemini',
+        });
+    }
+
 });
 
 export type Env = z.infer<typeof envSchema>;

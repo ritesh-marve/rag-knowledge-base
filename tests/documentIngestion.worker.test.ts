@@ -12,8 +12,8 @@ vi.mock('../src/storage/storage.service.js', () => ({
     downloadDocumentObject: vi.fn(),
 }));
 
-vi.mock('../src/ai/openai-embedding.provider.js', () => ({
-    OpenAiEmbeddingProvider: vi.fn(),
+vi.mock('../src/ai/embedding-provider.factory.js', () => ({
+    createEmbeddingProvider: vi.fn(),
 }));
 
 vi.mock('../src/queue/documentIngestion.queue.js', () => ({
