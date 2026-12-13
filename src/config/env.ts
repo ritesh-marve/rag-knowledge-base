@@ -16,6 +16,7 @@ const envSchema = z.object({
     EMBEDDING_PROVIDER: z.enum(['openai', 'gemini']).default('openai'),
     OPENAI_API_KEY: z.string().min(1).optional(),
     OPENAI_EMBEDDING_MODEL: z.string().min(1).default('text-embedding-3-small'),
+    OPENAI_EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(1536),
     GEMINI_API_KEY: z.string().min(1).optional(),
     GEMINI_EMBEDDING_MODEL: z.string().min(1).default('gemini-embedding-001'),
     GEMINI_EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(1536),

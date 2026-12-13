@@ -1,3 +1,9 @@
+export type EmbeddingTaskType = 'document' | 'query';
+
+export interface EmbedTextsOptions {
+    taskType?: EmbeddingTaskType;
+}
+
 export interface EmbeddingResult {
     vectors: number[][];
     model: string;
@@ -5,5 +11,6 @@ export interface EmbeddingResult {
 }
 
 export interface EmbeddingProvider {
-    embedTexts(texts: string[]): Promise<EmbeddingResult>;
+    embedTexts(texts: string[], options?: EmbedTextsOptions): Promise<EmbeddingResult>;
+    embedQuery(text: string): Promise<number[]>;
 }

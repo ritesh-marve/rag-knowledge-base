@@ -1,4 +1,8 @@
-import type { EmbeddingProvider, EmbeddingResult } from './provider.types.js';
+import type {
+    EmbeddingProvider,
+    EmbeddingResult,
+    EmbedTextsOptions,
+} from './provider.types.js';
 
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const BATCH_SIZE = 32;
@@ -19,11 +23,24 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
         model = 'gemini-embedding-001',
         private readonly dimensions = DEFAULT_DIMENSIONS,
     ) {
+        if (!apiKey) {
+            throw new Error('GEMINI_API_KEY is required');
+        }
+        if (!Number.isInteger(dimensions) || dimensions <= 0) {
+            throw new Error(`Invalid embedding dimensions: ${dimensions}`);
+        }
+
         this.model = model.startsWith('models/') ? model.slice('models/'.length) : model;
         this.endpoint = `${BASE}/models/${this.model}:batchEmbedContents`;
     }
 
-    async embedTexts(texts: string[]): Promise<EmbeddingResult> {
+    async embedTexts(texts: string[], options?: EmbedTextsOptions): Promise<EmbeddingResult> {
+        if (texts.length === 0) {
+            return { vectors: [], model: this.model, totalTokens: 0 };
+        }
+
+        const taskType =
+            options?.taskType === 'query' ? 'RETRIEVAL_QUERY' : 'RETRIEVAL_DOCUMENT';
         const vectors: number[][] = [];
 
         for (let i = 0; i < texts.length; i += BATCH_SIZE) {
@@ -39,7 +56,7 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
                     requests: batch.map((text) => ({
                         model: `models/${this.model}`,
                         content: { parts: [{ text }] },
-                        taskType: 'RETRIEVAL_DOCUMENT',
+                        taskType,
                         outputDimensionality: this.dimensions,
                     })),
                 }),
@@ -60,9 +77,9 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
             }
 
             for (const embedding of embeddings) {
-                if (embedding.values?.length !== this.dimensions) {
+                if (!Array.isArray(embedding.values) || embedding.values.length !== this.dimensions) {
                     throw new Error(
-                        `Gemini embedding dimension mismatch: expected ${this.dimensions}`,
+                        `Gemini embedding dimension mismatch: expected ${this.dimensions}, got ${embedding.values?.length ?? 0}`,
                     );
                 }
                 vectors.push(embedding.values);
@@ -70,5 +87,14 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
         }
 
         return { vectors, model: this.model, totalTokens: 0 };
+    }
+
+    async embedQuery(text: string): Promise<number[]> {
+        const { vectors } = await this.embedTexts([text], { taskType: 'query' });
+        const vector = vectors[0];
+        if (!vector) {
+            throw new Error('Gemini embedding returned no vector for query');
+        }
+        return vector;
     }
 }

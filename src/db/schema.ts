@@ -147,3 +147,74 @@ export const ingestionRuns = pgTable(
         index('ingestion_runs_document_id_idx').on(table.documentId),
     ],
 );
+
+
+export const messageRoleEnum = pgEnum('message_role', ['user', 'assistant', 'system']);
+
+export const conversations = pgTable(
+    'conversations',
+    {
+        id: uuid('id').defaultRandom().primaryKey(),
+        workspaceId: uuid('workspace_id')
+            .notNull()
+            .references(() => workspaces.id, { onDelete: 'cascade' }),
+        createdBy: text('created_by').notNull(),
+        title: text('title'),
+        createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    },
+    (table) => [
+        index('conversations_workspace_id_idx').on(table.workspaceId),
+    ],
+);
+
+export const messages = pgTable(
+    'messages',
+    {
+        id: uuid('id').defaultRandom().primaryKey(),
+        workspaceId: uuid('workspace_id')
+            .notNull()
+            .references(() => workspaces.id, { onDelete: 'cascade' }),
+        conversationId: uuid('conversation_id')
+            .notNull()
+            .references(() => conversations.id, { onDelete: 'cascade' }),
+        role: messageRoleEnum('role').notNull(),
+        content: text('content').notNull(),
+        model: text('model'),
+        latencyMs: integer('latency_ms'),
+        inputTokens: integer('input_tokens'),
+        outputTokens: integer('output_tokens'),
+        createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    },
+    (table) => [
+        index('messages_workspace_id_idx').on(table.workspaceId),
+        index('messages_conversation_id_idx').on(table.conversationId),
+    ],
+);
+
+export const messageCitations = pgTable(
+    'message_citations',
+    {
+        id: uuid('id').defaultRandom().primaryKey(),
+        workspaceId: uuid('workspace_id')
+            .notNull()
+            .references(() => workspaces.id, { onDelete: 'cascade' }),
+        messageId: uuid('message_id')
+            .notNull()
+            .references(() => messages.id, { onDelete: 'cascade' }),
+        chunkId: uuid('chunk_id')
+            .notNull()
+            .references(() => documentChunks.id, { onDelete: 'cascade' }),
+        rank: integer('rank').notNull(),
+        excerpt: text('excerpt').notNull(),
+        createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    },
+    (table) => [
+        uniqueIndex('message_citations_message_rank_idx').on(
+            table.messageId,
+            table.rank,
+        ),
+        index('message_citations_workspace_id_idx').on(table.workspaceId),
+        index('message_citations_message_id_idx').on(table.messageId),
+        index('message_citations_chunk_id_idx').on(table.chunkId),
+    ],
+);

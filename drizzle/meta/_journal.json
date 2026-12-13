@@ -15,6 +15,13 @@
       "when": 1796568953639,
       "tag": "0001_quiet_xorn",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797015666198,
+      "tag": "0002_light_jane_foster",
+      "breakpoints": true
     }
   ]
 }

@@ -54,6 +54,7 @@ function makeJob(attemptsMade: number): Job<DocumentIngestionJob> {
 
 const failingEmbeddingProvider: EmbeddingProvider = {
     embedTexts: vi.fn().mockRejectedValue(new Error('embedding failed')),
+    embedQuery: vi.fn().mockRejectedValue(new Error('embedding failed')),
 };
 
 const succeedingEmbeddingProvider: EmbeddingProvider = {
@@ -62,6 +63,7 @@ const succeedingEmbeddingProvider: EmbeddingProvider = {
         model: 'fake-model',
         totalTokens: 2,
     }),
+    embedQuery: vi.fn().mockResolvedValue([0.1, 0.2, 0.3]),
 };
 
 describe('processDocumentIngestionJob failure handling', () => {
