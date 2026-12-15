@@ -14,26 +14,37 @@ const envSchema = z.object({
     SUPABASE_SECRET_KEY: z.string().min(1),
     SUPABASE_DOCUMENTS_BUCKET: z.string().min(1).default('documents'),
     EMBEDDING_PROVIDER: z.enum(['openai', 'gemini']).default('openai'),
+    ANSWER_PROVIDER: z.enum(['openai', 'gemini']).optional(),
     OPENAI_API_KEY: z.string().min(1).optional(),
     OPENAI_EMBEDDING_MODEL: z.string().min(1).default('text-embedding-3-small'),
     OPENAI_EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(1536),
+    OPENAI_ANSWER_MODEL: z.string().min(1).default('gpt-4o-mini'),
     GEMINI_API_KEY: z.string().min(1).optional(),
     GEMINI_EMBEDDING_MODEL: z.string().min(1).default('gemini-embedding-001'),
     GEMINI_EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(1536),
+    GEMINI_ANSWER_MODEL: z.string().min(1).default('gemini-2.5-flash'),
 }).superRefine((value, ctx) => {
-    if (value.EMBEDDING_PROVIDER === 'openai' && !value.OPENAI_API_KEY) {
+    const effectiveAnswerProvider = value.ANSWER_PROVIDER ?? value.EMBEDDING_PROVIDER;
+
+    if (
+        (value.EMBEDDING_PROVIDER === 'openai' || effectiveAnswerProvider === 'openai') &&
+        !value.OPENAI_API_KEY
+    ) {
         ctx.addIssue({
             code: z.ZodIssueCode.custom,
             path: ['OPENAI_API_KEY'],
-            message: 'OPENAI_API_KEY is required when EMBEDDING_PROVIDER=openai',
+            message: 'OPENAI_API_KEY is required when using OpenAI provider',
         });
     }
 
-    if (value.EMBEDDING_PROVIDER === 'gemini' && !value.GEMINI_API_KEY) {
+    if (
+        (value.EMBEDDING_PROVIDER === 'gemini' || effectiveAnswerProvider === 'gemini') &&
+        !value.GEMINI_API_KEY
+    ) {
         ctx.addIssue({
             code: z.ZodIssueCode.custom,
             path: ['GEMINI_API_KEY'],
-            message: 'GEMINI_API_KEY is required when EMBEDDING_PROVIDER=gemini',
+            message: 'GEMINI_API_KEY is required when using Gemini provider',
         });
     }
 
