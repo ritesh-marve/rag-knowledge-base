@@ -30,7 +30,7 @@ export class GeminiAnswerProvider implements AnswerProvider {
 
     constructor(
         private readonly apiKey: string,
-        model = 'gemini-2.5-flash',
+        model = 'gemini-3.5-flash-lite',
     ) {
         if (!apiKey) {
             throw new Error('GEMINI_API_KEY is required');

@@ -22,7 +22,7 @@ const envSchema = z.object({
     GEMINI_API_KEY: z.string().min(1).optional(),
     GEMINI_EMBEDDING_MODEL: z.string().min(1).default('gemini-embedding-001'),
     GEMINI_EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(1536),
-    GEMINI_ANSWER_MODEL: z.string().min(1).default('gemini-2.5-flash'),
+    GEMINI_ANSWER_MODEL: z.string().min(1).default('gemini-3.5-flash-lite'),
 }).superRefine((value, ctx) => {
     const effectiveAnswerProvider = value.ANSWER_PROVIDER ?? value.EMBEDDING_PROVIDER;
 

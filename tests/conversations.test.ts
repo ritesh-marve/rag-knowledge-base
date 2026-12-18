@@ -318,4 +318,112 @@ describe('Conversations API routes', () => {
         expect(res.status).toBe(400);
         expect(res.body.error.code).toBe('VALIDATION_ERROR');
     });
+
+    it('only emits and saves citations referenced in the answer', async () => {
+        const provider: AnswerProvider = {
+            async *streamAnswer() {
+                yield { type: 'delta', text: 'Only [S2] is relevant.' };
+                yield {
+                    type: 'done',
+                    model: 'gemini-3.5-flash-lite',
+                    inputTokens: 50,
+                    outputTokens: 10,
+                };
+            },
+        };
+        const deps = makeServiceDeps({
+            getAnswerProvider: () => provider,
+            retrieve: vi.fn().mockResolvedValue({
+                hasSufficientEvidence: true,
+                chunks: [
+                    {
+                        chunkId: 'chunk-1',
+                        documentId: DOC_ID,
+                        documentName: 'doc1.md',
+                        chunkIndex: 0,
+                        content: 'Unused chunk 1',
+                        pageNumber: null,
+                        sectionTitle: 'Intro',
+                        vectorScore: 0.8,
+                        ftsScore: 0,
+                        score: 0.01,
+                    },
+                    {
+                        chunkId: 'chunk-2',
+                        documentId: DOC_ID,
+                        documentName: 'doc2.md',
+                        chunkIndex: 1,
+                        content: 'Referenced chunk 2',
+                        pageNumber: null,
+                        sectionTitle: 'Details',
+                        vectorScore: 0.78,
+                        ftsScore: 0,
+                        score: 0.009,
+                    },
+                ],
+            }),
+        });
+
+        const events: AnswerSseEvent[] = [];
+        for await (const event of streamConversationAnswer(
+            {
+                workspaceId: WORKSPACE_A,
+                conversationId: CONVERSATION_ID,
+                question: 'Which chunk matters?',
+            },
+            deps,
+        )) {
+            events.push(event);
+        }
+
+        const citationEvents = events.filter((e) => e.event === 'citation');
+        expect(citationEvents).toHaveLength(1);
+        expect(citationEvents[0]?.data).toMatchObject({ documentName: 'doc2.md' });
+        expect(deps.saveQuestionAndAnswer).toHaveBeenCalledWith(
+            expect.objectContaining({
+                citations: [
+                    expect.objectContaining({ chunkId: 'chunk-2', rank: 1 }),
+                ],
+            }),
+        );
+    });
+
+    it('emits zero citations when the answer references no sources', async () => {
+        const provider: AnswerProvider = {
+            async *streamAnswer() {
+                yield {
+                    type: 'delta',
+                    text: 'Based on the provided documents, there is no mention of your name.',
+                };
+                yield {
+                    type: 'done',
+                    model: 'gemini-3.5-flash-lite',
+                    inputTokens: 50,
+                    outputTokens: 15,
+                };
+            },
+        };
+        const deps = makeServiceDeps({
+            getAnswerProvider: () => provider,
+        });
+
+        const events: AnswerSseEvent[] = [];
+        for await (const event of streamConversationAnswer(
+            {
+                workspaceId: WORKSPACE_A,
+                conversationId: CONVERSATION_ID,
+                question: 'whats my name',
+            },
+            deps,
+        )) {
+            events.push(event);
+        }
+
+        expect(events.filter((e) => e.event === 'citation')).toHaveLength(0);
+        expect(deps.saveQuestionAndAnswer).toHaveBeenCalledWith(
+            expect.objectContaining({
+                citations: [],
+            }),
+        );
+    });
 });

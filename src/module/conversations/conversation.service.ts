@@ -78,6 +78,22 @@ function makeExcerpt(content: string): string {
     return `${normalized.slice(0, MAX_EXCERPT_LENGTH - 3)}...`;
 }
 
+function selectCitedChunks<T>(answer: string, chunks: T[]): T[] {
+    const referenced = new Set<number>();
+    for (const match of answer.matchAll(/\[S(\d+)\]/g)) {
+        const idx = Number(match[1]);
+        if (Number.isInteger(idx) && idx >= 1 && idx <= chunks.length) {
+            referenced.add(idx);
+        }
+    }
+
+    if (referenced.size === 0) {
+        return [];
+    }
+
+    return chunks.filter((_, index) => referenced.has(index + 1));
+}
+
 export async function createOrResumeConversation(
     input: {
         workspaceId: string;
@@ -212,13 +228,15 @@ export async function* streamConversationAnswer(
         }
     }
 
-    const citationsToSave = retrieval.chunks.map((chunk, index) => ({
+    const citedChunks = selectCitedChunks(fullAnswer, retrieval.chunks);
+
+    const citationsToSave = citedChunks.map((chunk, index) => ({
         chunkId: chunk.chunkId,
         rank: index + 1,
         excerpt: makeExcerpt(chunk.content),
     }));
 
-    for (const [index, chunk] of retrieval.chunks.entries()) {
+    for (const [index, chunk] of citedChunks.entries()) {
         yield {
             event: 'citation',
             data: {

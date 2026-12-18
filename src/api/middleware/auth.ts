@@ -38,8 +38,23 @@ export type WorkspaceResolver = (claims: {
 
 async function defaultVerifyToken(token: string): Promise<VerifiedClaims> {
     const payload = await verifyToken(token, { secretKey: env.CLERK_SECRET_KEY });
-    const orgId = typeof payload.org_id === 'string' ? payload.org_id : undefined;
-    const orgRole = typeof payload.org_role === 'string' ? payload.org_role : undefined;
+    const v2Org =
+        typeof payload.o === 'object' && payload.o !== null
+            ? (payload.o as Record<string, unknown>)
+            : undefined;
+
+    const orgId =
+        typeof payload.org_id === 'string'
+            ? payload.org_id
+            : typeof v2Org?.id === 'string'
+              ? v2Org.id
+              : undefined;
+    const orgRole =
+        typeof payload.org_role === 'string'
+            ? payload.org_role
+            : typeof v2Org?.rol === 'string'
+              ? v2Org.rol
+              : undefined;
 
     return {
         clerkUserId: payload.sub,
@@ -130,7 +145,10 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps = {}) {
             throw new AppError(403, 'FORBIDDEN', 'An active organization is required');
         }
 
-        const role: WorkspaceRole = claims.orgRole === 'org:admin' ? 'owner' : 'member';
+        const role: WorkspaceRole =
+            claims.orgRole === 'org:admin' || claims.orgRole === 'admin'
+                ? 'owner'
+                : 'member';
         const workspaceId = await resolveWorkspace({
             clerkUserId: claims.clerkUserId,
             clerkOrgId: claims.clerkOrgId,
