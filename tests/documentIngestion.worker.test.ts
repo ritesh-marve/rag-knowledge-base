@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/module/documents/document.repository.js', () => ({
     claimDocumentForProcessing: vi.fn(),
+    createIngestionRun: vi.fn(),
+    finishIngestionRun: vi.fn(),
     markDocumentFailed: vi.fn(),
     resetDocumentToQueued: vi.fn(),
     saveDocumentChunksAndMarkReady: vi.fn(),
@@ -80,6 +82,9 @@ describe('processDocumentIngestionJob failure handling', () => {
             status: 'processing',
         } as never);
 
+        vi.mocked(repo.createIngestionRun).mockResolvedValue({ id: 'run-1' } as never);
+        vi.mocked(repo.finishIngestionRun).mockResolvedValue({ id: 'run-1' } as never);
+
         vi.mocked(storage.downloadDocumentObject).mockResolvedValue(
             new TextEncoder().encode('hello world'),
         );
@@ -115,6 +120,11 @@ describe('processDocumentIngestionJob failure handling', () => {
             WORKSPACE_ID,
         );
         expect(repo.resetDocumentToQueued).not.toHaveBeenCalled();
+        expect(repo.finishIngestionRun).toHaveBeenCalledWith({
+            runId: 'run-1',
+            status: 'failed',
+            failureReason: 'embedding failed',
+        });
     });
 
     it('saves chunks and completes on success', async () => {
@@ -136,6 +146,15 @@ describe('processDocumentIngestionJob failure handling', () => {
         });
         expect(repo.markDocumentFailed).not.toHaveBeenCalled();
         expect(repo.resetDocumentToQueued).not.toHaveBeenCalled();
+        expect(repo.createIngestionRun).toHaveBeenCalledWith({
+            documentId: DOCUMENT_ID,
+            jobId: 'job-1',
+            attempt: 1,
+        });
+        expect(repo.finishIngestionRun).toHaveBeenCalledWith({
+            runId: 'run-1',
+            status: 'succeeded',
+        });
     });
 
     it('skips work when document cannot be claimed', async () => {

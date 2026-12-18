@@ -5,6 +5,8 @@ import { chunkExtractedUnits } from '../ingestion/chunker.js';
 import { extractDocumentText } from '../ingestion/extractors/index.js';
 import {
     claimDocumentForProcessing,
+    createIngestionRun,
+    finishIngestionRun,
     markDocumentFailed,
     resetDocumentToQueued,
     saveDocumentChunksAndMarkReady,
@@ -35,6 +37,12 @@ export async function processDocumentIngestionJob(
         );
         return;
     }
+
+    const run = await createIngestionRun({
+        documentId: document.id,
+        jobId: job.id ?? 'unknown',
+        attempt: job.attemptsMade + 1,
+    });
 
     try {
         const fileBytes = await downloadDocumentObject(document.storageKey);
@@ -68,6 +76,10 @@ export async function processDocumentIngestionJob(
             chunks: chunksWithEmbeddings,
         });
 
+        if (run) {
+            await finishIngestionRun({ runId: run.id, status: 'succeeded' });
+        }
+
         logger.info(
             {
                 jobId: job.id,
@@ -88,6 +100,14 @@ export async function processDocumentIngestionJob(
             await markDocumentFailed(document.id, document.workspaceId);
         } else {
             await resetDocumentToQueued(document.id, document.workspaceId);
+        }
+
+        if (run) {
+            await finishIngestionRun({
+                runId: run.id,
+                status: 'failed',
+                failureReason: err instanceof Error ? err.message : String(err),
+            });
         }
 
         logger.error(

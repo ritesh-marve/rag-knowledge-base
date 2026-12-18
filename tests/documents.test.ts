@@ -28,6 +28,7 @@ vi.mock('../src/queue/documentDeletion.queue.js', () => ({
     documentDeletionQueue: { add: vi.fn() },
 }));
 
+import type { RateLimitOptions } from '../src/api/middleware/rate-limit.js';
 import { createApp } from '../src/api/app.js';
 
 
@@ -37,9 +38,23 @@ import * as storage from '../src/storage/storage.service.js';
 const WORKSPACE_A = '11111111-1111-4111-8111-111111111111';
 const DOC_ID = '22222222-2222-4222-8222-222222222222';
 
-function makeTestApp() {
+function makeMemoryRateLimitStore() {
+    const counts = new Map<string, number>();
+    return {
+        async increment(key: string) {
+            const next = (counts.get(key) ?? 0) + 1;
+            counts.set(key, next);
+            return next;
+        },
+    };
+}
+
+function makeTestApp(rateLimit?: RateLimitOptions) {
     return createApp({
         checkDatabaseHealth: async () => true,
+        documents: {
+            rateLimit: rateLimit ?? { store: makeMemoryRateLimitStore() },
+        },
         auth: {
             verifyToken: async (token) => {
                 if (token === 'owner-token') {
@@ -164,5 +179,46 @@ describe('Documents API', () => {
         expect(res.status).toBe(404);
         expect(res.body.error.code).toBe('DOCUMENT_NOT_FOUND');
         expect(repo.findSafeDocumentInWorkspace).toHaveBeenCalledWith(DOC_ID, WORKSPACE_A);
+    });
+
+    it('returns 429 RATE_LIMITED when upload rate limit is exceeded', async () => {
+        const limitedApp = makeTestApp({
+            maxRequests: 1,
+            windowSeconds: 60,
+            store: makeMemoryRateLimitStore(),
+        });
+
+        vi.mocked(repo.countActiveDocuments).mockResolvedValue(0);
+        vi.mocked(storage.createDocumentSignedUpload).mockResolvedValue({
+            bucket: 'documents',
+            path: `workspaces/${WORKSPACE_A}/documents/${DOC_ID}`,
+            token: 'signed-token',
+        });
+        vi.mocked(repo.insertDocument).mockResolvedValue({
+            id: DOC_ID,
+            status: 'pending_upload',
+        });
+
+        const first = await request(limitedApp)
+            .post('/api/v1/documents/upload-intents')
+            .set('Authorization', 'Bearer owner-token')
+            .send({
+                filename: 'handbook.md',
+                contentType: 'text/markdown',
+                sizeBytes: 512,
+            });
+        expect(first.status).toBe(201);
+
+        const second = await request(limitedApp)
+            .post('/api/v1/documents/upload-intents')
+            .set('Authorization', 'Bearer owner-token')
+            .send({
+                filename: 'handbook.md',
+                contentType: 'text/markdown',
+                sizeBytes: 512,
+            });
+        expect(second.status).toBe(429);
+        expect(second.headers['retry-after']).toBe('60');
+        expect(second.body.error.code).toBe('RATE_LIMITED');
     });
 });

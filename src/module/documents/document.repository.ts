@@ -1,5 +1,5 @@
 import { db } from '../../db/index.js';
-import { documentChunks, documents } from '../../db/schema.js';
+import { documentChunks, documents, ingestionRuns } from '../../db/schema.js';
 import { and, count, eq, ne, desc } from 'drizzle-orm';
 
 export async function countActiveDocuments(
@@ -347,4 +347,44 @@ export async function saveDocumentChunksAndMarkReady(input: {
 
         return Boolean(updated);
     });
+}
+
+export interface CreateIngestionRunInput {
+    documentId: string;
+    jobId: string;
+    attempt: number;
+}
+
+export async function createIngestionRun(input: CreateIngestionRunInput) {
+    const [run] = await db
+        .insert(ingestionRuns)
+        .values({
+            documentId: input.documentId,
+            jobId: input.jobId,
+            attempt: input.attempt,
+            status: 'started',
+        })
+        .returning({ id: ingestionRuns.id });
+
+    return run ?? null;
+}
+
+export interface FinishIngestionRunInput {
+    runId: string;
+    status: 'succeeded' | 'failed';
+    failureReason?: string;
+}
+
+export async function finishIngestionRun(input: FinishIngestionRunInput) {
+    const [run] = await db
+        .update(ingestionRuns)
+        .set({
+            status: input.status,
+            finishedAt: new Date(),
+            failureReason: input.failureReason ?? null,
+        })
+        .where(eq(ingestionRuns.id, input.runId))
+        .returning({ id: ingestionRuns.id });
+
+    return run ?? null;
 }

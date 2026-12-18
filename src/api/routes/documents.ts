@@ -2,6 +2,10 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { getAuthContext, requireRole } from '../middleware/auth.js';
 import {
+    createUploadRateLimiter,
+    type RateLimitOptions,
+} from '../middleware/rate-limit.js';
+import {
     createUploadIntent,
     deleteDocument,
     getDocument,
@@ -29,12 +33,20 @@ function parseDocumentId(rawId: unknown): string {
 }
 
 
-export function createDocumentsRouter(): Router {
+export interface DocumentsRouterDeps {
+    rateLimit?: RateLimitOptions;
+}
+
+export function createDocumentsRouter(
+    deps: DocumentsRouterDeps = {},
+): Router {
     const router = Router();
+    const uploadRateLimiter = createUploadRateLimiter(deps.rateLimit);
 
     router.post(
         '/api/v1/documents/upload-intents',
         requireRole('owner'),
+        uploadRateLimiter,
         async (req, res, next) => {
             try {
                 const validation = createUploadIntentSchema.safeParse(req.body);
@@ -77,6 +89,7 @@ export function createDocumentsRouter(): Router {
     router.post(
         '/api/v1/documents/:documentId/complete',
         requireRole('owner'),
+        uploadRateLimiter,
         async (req, res, next) => {
             try {
                 const idValidation = z.string().uuid().safeParse(req.params.documentId);

@@ -5,7 +5,10 @@ import { logger } from '../shared/logger.js';
 import { createHealthRouter, type HealthRouterDeps } from './routes/health.js';
 import { AppError } from '../shared/error.js';
 import { createAuthMiddleware, type AuthMiddlewareDeps } from './middleware/auth.js';
-import { createDocumentsRouter } from './routes/documents.js';
+import {
+    createDocumentsRouter,
+    type DocumentsRouterDeps,
+} from './routes/documents.js';
 import {
     createConversationsRouter,
     type ConversationsRouterDeps,
@@ -13,6 +16,7 @@ import {
 
 export interface AppDeps extends HealthRouterDeps {
     auth?: AuthMiddlewareDeps;
+    documents?: DocumentsRouterDeps;
     conversations?: ConversationsRouterDeps;
 }
 
@@ -40,7 +44,7 @@ export function createApp(deps: AppDeps = {}) {
 
     app.use('/api/v1', createAuthMiddleware(deps.auth));
 
-    app.use(createDocumentsRouter());
+    app.use(createDocumentsRouter(deps.documents));
     app.use(createConversationsRouter(deps.conversations));
 
     app.use((req, res) => {

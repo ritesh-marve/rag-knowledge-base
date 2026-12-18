@@ -10,6 +10,7 @@ export interface RateLimitOptions {
     maxRequests?: number;
     windowSeconds?: number;
     keyPrefix?: string;
+    message?: string;
     store?: RateLimitStore;
 }
 
@@ -23,13 +24,17 @@ const defaultStore: RateLimitStore = {
     },
 };
 
-export function createAnswerRateLimiter(options: RateLimitOptions = {}) {
-    const maxRequests = options.maxRequests ?? 20;
-    const windowSeconds = options.windowSeconds ?? 60;
-    const keyPrefix = options.keyPrefix ?? 'ratelimit:answers';
+export function createRateLimiter(
+    defaults: Required<Pick<RateLimitOptions, 'maxRequests' | 'windowSeconds' | 'keyPrefix' | 'message'>>,
+    options: RateLimitOptions = {},
+) {
+    const maxRequests = options.maxRequests ?? defaults.maxRequests;
+    const windowSeconds = options.windowSeconds ?? defaults.windowSeconds;
+    const keyPrefix = options.keyPrefix ?? defaults.keyPrefix;
+    const message = options.message ?? defaults.message;
     const store = options.store ?? defaultStore;
 
-    return async function answerRateLimitMiddleware(
+    return async function rateLimitMiddleware(
         req: Request,
         res: Response,
         next: NextFunction,
@@ -44,7 +49,7 @@ export function createAnswerRateLimiter(options: RateLimitOptions = {}) {
                 res.status(429).json({
                     error: {
                         code: 'RATE_LIMITED',
-                        message: 'Too many answer requests. Please try again later.',
+                        message,
                         requestId: req.id,
                     },
                 });
@@ -56,4 +61,28 @@ export function createAnswerRateLimiter(options: RateLimitOptions = {}) {
             next(err);
         }
     };
+}
+
+export function createAnswerRateLimiter(options: RateLimitOptions = {}) {
+    return createRateLimiter(
+        {
+            maxRequests: 20,
+            windowSeconds: 60,
+            keyPrefix: 'ratelimit:answers',
+            message: 'Too many answer requests. Please try again later.',
+        },
+        options,
+    );
+}
+
+export function createUploadRateLimiter(options: RateLimitOptions = {}) {
+    return createRateLimiter(
+        {
+            maxRequests: 30,
+            windowSeconds: 60,
+            keyPrefix: 'ratelimit:uploads',
+            message: 'Too many document upload requests. Please try again later.',
+        },
+        options,
+    );
 }
