@@ -12,6 +12,7 @@ vi.mock('../src/module/documents/document.repository.js', () => ({
 }));
 
 vi.mock('../src/storage/storage.service.js', () => ({
+    createDocumentSignedDownload: vi.fn(),
     createDocumentSignedUpload: vi.fn(),
     documentObjectExists: vi.fn(),
 }));
@@ -220,5 +221,58 @@ describe('Documents API', () => {
         expect(second.status).toBe(429);
         expect(second.headers['retry-after']).toBe('60');
         expect(second.body.error.code).toBe('RATE_LIMITED');
+    });
+
+    it('returns a short-lived signed download URL for workspace members', async () => {
+        vi.mocked(repo.findDocumentInWorkspace).mockResolvedValue({
+            id: DOC_ID,
+            workspaceId: WORKSPACE_A,
+            originalFilename: 'handbook.md',
+            contentType: 'text/markdown',
+            sizeBytes: 512,
+            storageKey: `workspaces/${WORKSPACE_A}/documents/${DOC_ID}`,
+            status: 'ready',
+            errorCode: null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+        });
+        vi.mocked(storage.createDocumentSignedDownload).mockResolvedValue({
+            url: 'https://example.supabase.co/storage/v1/object/sign/documents/file?token=abc',
+            expiresInSeconds: 60,
+        });
+
+        const res = await request(app)
+            .get(`/api/v1/documents/${DOC_ID}/download`)
+            .set('Authorization', 'Bearer member-token');
+
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual({
+            documentId: DOC_ID,
+            filename: 'handbook.md',
+            url: 'https://example.supabase.co/storage/v1/object/sign/documents/file?token=abc',
+            expiresInSeconds: 60,
+        });
+    });
+
+    it('returns 404 when requesting download URL for a deleting document', async () => {
+        vi.mocked(repo.findDocumentInWorkspace).mockResolvedValue({
+            id: DOC_ID,
+            workspaceId: WORKSPACE_A,
+            originalFilename: 'handbook.md',
+            contentType: 'text/markdown',
+            sizeBytes: 512,
+            storageKey: `workspaces/${WORKSPACE_A}/documents/${DOC_ID}`,
+            status: 'deleting',
+            errorCode: null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+        });
+
+        const res = await request(app)
+            .get(`/api/v1/documents/${DOC_ID}/download`)
+            .set('Authorization', 'Bearer member-token');
+
+        expect(res.status).toBe(404);
+        expect(res.body.error.code).toBe('DOCUMENT_NOT_FOUND');
     });
 });

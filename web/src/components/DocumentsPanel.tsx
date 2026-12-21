@@ -3,6 +3,7 @@ import {
     completeDocumentUpload,
     createUploadIntent,
     deleteDocument,
+    getDocumentDownloadUrl,
     listDocuments,
     uploadFileToSupabase,
 } from '../api';
@@ -135,6 +136,17 @@ export function DocumentsPanel({
         }
     }
 
+    async function handleDownload(documentId: string) {
+        setError(null);
+        try {
+            const token = await getAuthToken();
+            const { url } = await getDocumentDownloadUrl(token, documentId);
+            window.open(url, '_blank', 'noopener,noreferrer');
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Download failed');
+        }
+    }
+
     return (
         <section className="panel">
             <div className="panel-header">
@@ -208,13 +220,28 @@ export function DocumentsPanel({
                                         <span className={`badge badge-${doc.status}`}>
                                             {doc.status.replace('_', ' ')}
                                         </span>
+                                        {doc.status !== 'pending_upload' && doc.status !== 'deleting' && (
+                                            <button
+                                                type="button"
+                                                className="btn-secondary"
+                                                style={{ padding: '4px 8px', fontSize: '0.85rem', lineHeight: 1 }}
+                                                title={`Download ${doc.originalFilename}`}
+                                                aria-label={`Download ${doc.originalFilename}`}
+                                                onClick={() => void handleDownload(doc.id)}
+                                            >
+                                                ⬇️
+                                            </button>
+                                        )}
                                         {isOwner && doc.status !== 'deleting' && (
                                             <button
                                                 type="button"
                                                 className="btn-danger"
+                                                style={{ padding: '4px 8px', fontSize: '0.85rem', lineHeight: 1 }}
+                                                title={`Delete ${doc.originalFilename}`}
+                                                aria-label={`Delete ${doc.originalFilename}`}
                                                 onClick={() => void handleDelete(doc.id)}
                                             >
-                                                Delete
+                                                🗑️
                                             </button>
                                         )}
                                     </div>

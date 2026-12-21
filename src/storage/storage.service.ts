@@ -79,6 +79,38 @@ export async function downloadDocumentObject(
 }
 
 
+export interface SignedDocumentDownload {
+    url: string;
+    expiresInSeconds: number;
+}
+
+export async function createDocumentSignedDownload(
+    storageKey: string,
+    filename: string,
+    expiresInSeconds = 60,
+): Promise<SignedDocumentDownload> {
+    const { data, error } = await supabaseStorage.storage
+        .from(env.SUPABASE_DOCUMENTS_BUCKET)
+        .createSignedUrl(storageKey, expiresInSeconds, {
+            download: filename,
+        });
+
+    if (error || !data?.signedUrl) {
+        logger.error({ err: error }, 'Failed to create document download URL');
+
+        throw new AppError(
+            502,
+            'INTERNAL_ERROR',
+            'Unable to create document download link',
+        );
+    }
+
+    return {
+        url: data.signedUrl,
+        expiresInSeconds,
+    };
+}
+
 export async function deleteDocumentObject(
     storageKey: string,
 ): Promise<void> {

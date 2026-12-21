@@ -109,6 +109,13 @@ export async function deleteDocument(
     });
 }
 
+export async function getDocumentDownloadUrl(
+    token: string,
+    documentId: string,
+): Promise<{ documentId: string; filename: string; url: string; expiresInSeconds: number }> {
+    return apiFetch(`/api/v1/documents/${documentId}/download`, token);
+}
+
 export async function createConversation(
     token: string,
     title?: string,

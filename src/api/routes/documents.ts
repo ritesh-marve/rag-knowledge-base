@@ -9,6 +9,7 @@ import {
     createUploadIntent,
     deleteDocument,
     getDocument,
+    getDocumentDownloadUrl,
     listDocuments,
 } from '../../module/documents/document.service.js';
 import { AppError } from '../../shared/error.js';
@@ -144,6 +145,17 @@ export function createDocumentsRouter(
             const { workspaceId } = getAuthContext(req);
             const document = await getDocument(documentId, workspaceId);
             return res.status(200).json({ document });
+        } catch (error) {
+            next(error);
+        }
+    });
+
+    router.get('/api/v1/documents/:documentId/download', async (req, res, next) => {
+        try {
+            const documentId = parseDocumentId(req.params.documentId);
+            const { workspaceId } = getAuthContext(req);
+            const download = await getDocumentDownloadUrl(documentId, workspaceId);
+            return res.status(200).json(download);
         } catch (error) {
             next(error);
         }

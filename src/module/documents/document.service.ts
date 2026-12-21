@@ -8,7 +8,10 @@ import {
     listWorkspaceDocuments,
     markDocumentDeleting,
 } from './document.repository.js';
-import { createDocumentSignedUpload } from '../../storage/storage.service.js';
+import {
+    createDocumentSignedDownload,
+    createDocumentSignedUpload,
+} from '../../storage/storage.service.js';
 import { documentDeletionQueue } from '../../queue/documentDeletion.queue.js';
 
 const MAX_DOCUMENT_SIZE_BYTES = 5 * 1024 * 1024;
@@ -90,6 +93,36 @@ export async function getDocument(documentId: string, workspaceId: string) {
     }
 
     return document;
+}
+
+export async function getDocumentDownloadUrl(
+    documentId: string,
+    workspaceId: string,
+) {
+    const document = await findDocumentInWorkspace(documentId, workspaceId);
+
+    if (!document || document.status === 'deleting') {
+        throw new AppError(404, 'DOCUMENT_NOT_FOUND', 'Document not found');
+    }
+
+    if (document.status === 'pending_upload') {
+        throw new AppError(
+            409,
+            'UPLOAD_NOT_CONFIRMED',
+            'Document upload has not been confirmed yet',
+        );
+    }
+
+    const download = await createDocumentSignedDownload(
+        document.storageKey,
+        document.originalFilename,
+    );
+
+    return {
+        documentId: document.id,
+        filename: document.originalFilename,
+        ...download,
+    };
 }
 
 async function enqueueDocumentDeletion(

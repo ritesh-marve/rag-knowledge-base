@@ -8,3 +8,5 @@ evaluation-reports/
 *.log
 testsprite_tests/tmp/
 testsprite_tests/tmp/config.json
+.vscode/
+Screenshot *.png
