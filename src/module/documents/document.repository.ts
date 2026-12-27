@@ -1,5 +1,5 @@
 import { db } from '../../db/index.js';
-import { documentChunks, documents, ingestionRuns } from '../../db/schema.js';
+import { documentChunks, documents, ingestionRuns, outboxEvents } from '../../db/schema.js';
 import { and, count, eq, ne, desc } from 'drizzle-orm';
 
 export async function countActiveDocuments(
@@ -73,25 +73,40 @@ export async function markDocumentQueued(
     documentId: string,
     workspaceId: string,
 ) {
-    const [document] = await db
-        .update(documents)
-        .set({
-            status: 'queued',
-            updatedAt: new Date(),
-        })
-        .where(
-            and(
-                eq(documents.id, documentId),
-                eq(documents.workspaceId, workspaceId),
-                eq(documents.status, 'pending_upload'),
-            ),
-        )
-        .returning({
-            id: documents.id,
-            status: documents.status,
+    return db.transaction(async (tx) => {
+        const [document] = await tx
+            .update(documents)
+            .set({
+                status: 'queued',
+                updatedAt: new Date(),
+            })
+            .where(
+                and(
+                    eq(documents.id, documentId),
+                    eq(documents.workspaceId, workspaceId),
+                    eq(documents.status, 'pending_upload'),
+                ),
+            )
+            .returning({
+                id: documents.id,
+                status: documents.status,
+            });
+
+        if (!document) {
+            return null;
+        }
+
+        await tx.insert(outboxEvents).values({
+            eventType: 'document.ingest',
+            dedupeKey: `ingest-${document.id}`,
+            payload: {
+                documentId: document.id,
+                workspaceId,
+            },
         });
 
-    return document ?? null;
+        return document;
+    });
 }
 
 const safeDocumentColumns = {
@@ -141,25 +156,40 @@ export async function markDocumentDeleting(
     documentId: string,
     workspaceId: string,
 ) {
-    const [document] = await db
-        .update(documents)
-        .set({
-            status: 'deleting',
-            updatedAt: new Date(),
-        })
-        .where(
-            and(
-                eq(documents.id, documentId),
-                eq(documents.workspaceId, workspaceId),
-                ne(documents.status, 'deleting'),
-            ),
-        )
-        .returning({
-            id: documents.id,
-            status: documents.status,
+    return db.transaction(async (tx) => {
+        const [document] = await tx
+            .update(documents)
+            .set({
+                status: 'deleting',
+                updatedAt: new Date(),
+            })
+            .where(
+                and(
+                    eq(documents.id, documentId),
+                    eq(documents.workspaceId, workspaceId),
+                    ne(documents.status, 'deleting'),
+                ),
+            )
+            .returning({
+                id: documents.id,
+                status: documents.status,
+            });
+
+        if (!document) {
+            return null;
+        }
+
+        await tx.insert(outboxEvents).values({
+            eventType: 'document.delete',
+            dedupeKey: `delete-${document.id}`,
+            payload: {
+                documentId: document.id,
+                workspaceId,
+            },
         });
 
-    return document ?? null;
+        return document;
+    });
 }
 
 

@@ -3,6 +3,7 @@ import {
     customType,
     index,
     integer,
+    jsonb,
     pgEnum,
     pgTable,
     text,
@@ -216,5 +217,35 @@ export const messageCitations = pgTable(
         index('message_citations_workspace_id_idx').on(table.workspaceId),
         index('message_citations_message_id_idx').on(table.messageId),
         index('message_citations_chunk_id_idx').on(table.chunkId),
+    ],
+);
+
+export interface OutboxDocumentPayload {
+    documentId: string;
+    workspaceId: string;
+}
+
+export const outboxEvents = pgTable(
+    'outbox_events',
+    {
+        id: uuid('id').defaultRandom().primaryKey(),
+        eventType: text('event_type').notNull(),
+        dedupeKey: text('dedupe_key').notNull(),
+        payload: jsonb('payload').$type<OutboxDocumentPayload>().notNull(),
+        attempts: integer('attempts').default(0).notNull(),
+        availableAt: timestamp('available_at', { withTimezone: true })
+            .defaultNow()
+            .notNull(),
+        lockedUntil: timestamp('locked_until', { withTimezone: true }),
+        publishedAt: timestamp('published_at', { withTimezone: true }),
+        lastError: text('last_error'),
+        createdAt: timestamp('created_at', { withTimezone: true })
+            .defaultNow()
+            .notNull(),
+    },
+    (table) => [
+        index('outbox_events_unpublished_idx')
+            .on(table.availableAt)
+            .where(sql`${table.publishedAt} IS NULL`),
     ],
 );

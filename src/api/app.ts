@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { pinoHttp } from 'pino-http';
+import { env } from '../config/env.js';
 import { logger } from '../shared/logger.js';
 import { createHealthRouter, type HealthRouterDeps } from './routes/health.js';
 import { AppError } from '../shared/error.js';
@@ -40,12 +43,23 @@ export function createApp(deps: AppDeps = {}) {
     );
     app.use(express.json({ limit: '1mb' }));
 
+    const webDistDir = path.resolve(process.cwd(), 'web', 'dist');
+    if (fs.existsSync(webDistDir)) {
+        app.use(express.static(webDistDir));
+    }
+
     app.use(createHealthRouter(deps));
 
     app.use('/api/v1', createAuthMiddleware(deps.auth));
 
     app.use(createDocumentsRouter(deps.documents));
     app.use(createConversationsRouter(deps.conversations));
+
+    if (env.NODE_ENV !== 'test' && fs.existsSync(path.join(webDistDir, 'index.html'))) {
+        app.get(/^(?!\/api(?:\/|$)|\/health(?:\/|$)).*/, (_req, res) => {
+            res.sendFile(path.join(webDistDir, 'index.html'));
+        });
+    }
 
     app.use((req, res) => {
         res.status(404).json({

@@ -1,13 +1,9 @@
 import { AppError } from '../../shared/error.js';
 import { documentObjectExists } from '../../storage/storage.service.js';
-import { documentIngestionQueue } from '../../queue/documentIngestion.queue.js';
 import {
     findDocumentInWorkspace,
     markDocumentQueued,
 } from './document.repository.js';
-
-
-
 
 export async function completeDocumentUpload(
     documentId: string,
@@ -40,17 +36,6 @@ export async function completeDocumentUpload(
         );
     }
 
-    await documentIngestionQueue.add(
-        'ingest-document',
-        {
-            documentId: document.id,
-            workspaceId,
-        },
-        {
-            jobId: `ingest-${document.id}`,
-        },
-    );
-
     const queuedDocument = await markDocumentQueued(
         document.id,
         workspaceId,
@@ -60,18 +45,10 @@ export async function completeDocumentUpload(
         return queuedDocument;
     }
 
-    const latestDocument = await findDocumentInWorkspace(
-        document.id,
-        workspaceId,
-    );
-
-    if (!latestDocument) {
-        throw new AppError(
-            500,
-            'INTERNAL_ERROR',
-            'Document disappeared during upload confirmation',
-        );
+    const latest = await findDocumentInWorkspace(document.id, workspaceId);
+    if (!latest) {
+        throw new AppError(404, 'DOCUMENT_NOT_FOUND', 'Document not found');
     }
 
-    return latestDocument;
+    return latest;
 }
