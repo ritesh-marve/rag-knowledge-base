@@ -1,0 +1,7 @@
+Acme Security Baseline
+
+All company laptops must use full-disk encryption and lock automatically after 5 minutes of inactivity.
+Employees must use the company VPN when connecting from public or shared Wi-Fi networks.
+Confidential work documents must not be stored on personal cloud drives.
+Security incidents must be reported to security@acme.example within 1 hour of discovery.
+Passwords must be at least 14 characters and must not be reused across company systems.
