@@ -10,7 +10,7 @@
 - Clerk for authentication and organization membership.
 - OpenAI SDK behind `AiProvider`, `EmbeddingProvider`, and `AnswerProvider` interfaces.
 - Pino/Pino HTTP for structured logs and request correlation.
-- Vitest for unit/integration tests; Python 3.12+ for the evaluation runner.
+- Vitest for unit/integration tests and a TypeScript (`tsx`) evaluation runner.
 - Docker, Docker Compose, GitHub Actions, and a cloud deployment.
 
 ## Operational requirements

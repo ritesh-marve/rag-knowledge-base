@@ -17,7 +17,7 @@ A **multi-tenant RAG knowledge base** where teams upload internal PDF and Markdo
 - **Async ingestion:** Valid PDF/Markdown uploads (up to 50 active docs per workspace) reach `ready` in the background without blocking HTTP requests.
 - **Grounded, cited answers:** Every answer includes at least one clickable citation from retrieved evidence.
 - **Honest refusals:** Questions without enough retrieved evidence are explicitly refused (`INSUFFICIENT_EVIDENCE`) instead of hallucinating.
-- **Measurable quality & live demo:** A Python golden-dataset evaluation suite catches retrieval regressions, and a live demo is deployed with documented API/worker scaling.
+- **Measurable quality & live demo:** A TypeScript golden-dataset evaluation suite catches retrieval regressions, and a live demo is deployed with documented API/worker scaling.
 
 ### 5. What's the smallest version that proves it?
 One isolated workspace where an **owner** uploads a single Markdown or PDF document (via signed URL → async worker → `ready`), and a **member** asks two questions:

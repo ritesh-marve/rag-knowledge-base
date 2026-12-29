@@ -18,7 +18,7 @@ Implement hybrid search, relevance threshold/refusal, SSE answer streaming, pers
 
 ## Milestone 4 — Evaluation, delivery, and operations
 
-Create the Python golden-dataset runner, test suite, CI workflow, production Docker images, deployment, architecture diagram, security review, monitoring/logging guide, and portfolio-quality README.
+Create the TypeScript golden-dataset runner, test suite, CI workflow, production Docker images, deployment, architecture diagram, security review, monitoring/logging guide, and portfolio-quality README.
 
 ## Daily working rule
 

@@ -15,7 +15,7 @@ This project demonstrates backend engineering beyond a basic "chat with PDF" dem
 - **File storage:** Cloudflare R2 via S3-compatible API
 - **AI:** OpenAI through an application-owned provider interface
 - **Dashboard:** thin React client (tooling intentionally deferred)
-- **Evaluation:** Python runner plus a versioned golden dataset
+- **Evaluation:** TypeScript runner (`npm run eval` / `npm run eval:live`) plus a versioned golden dataset
 
 Read the documents in [`docs`](./docs/) in this order:
 

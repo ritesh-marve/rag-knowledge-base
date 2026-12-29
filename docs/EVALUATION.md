@@ -34,17 +34,17 @@ Include answerable questions, exact-term questions, multi-step questions, and un
 
 Targets are baseline learning thresholds, not claims of universal production quality.
 
-## Python evaluation runner
+## TypeScript evaluation runner
 
 The runner will:
 
-1. Seed an isolated test workspace with fixture documents.
-2. Call an internal non-streaming evaluation endpoint or service method.
+1. Seed an isolated test workspace with fixture documents (`.md`, `.txt`, `.pdf`).
+2. Call an internal non-streaming evaluation service method (`runEvaluation` / `evaluateCase`).
 3. Capture retrieved chunk IDs, citations, answer, refusal flag, latency, model, and token usage.
 4. Run deterministic assertions for expected document, citations, expected facts, and refusal cases.
 5. Write a timestamped JSON and Markdown report under an ignored `evaluation-reports/` directory.
 
-Ordinary CI runs deterministic unit/integration tests with mocked providers. A manually triggered, budgeted evaluation workflow calls the real OpenAI provider; it should not expose API keys in pull requests from forks.
+Ordinary CI runs deterministic unit/integration tests with mocked/offline providers (`npm test` / `npm run eval`). A manually triggered, budgeted evaluation workflow (`npm run eval:live`) calls the real configured AI provider (OpenAI or Gemini); it should not expose API keys in pull requests from forks.
 
 ## Regression policy
 
