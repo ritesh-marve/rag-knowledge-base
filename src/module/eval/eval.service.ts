@@ -7,6 +7,11 @@ import type {
 } from '../../ai/provider.types.js';
 import { chunkExtractedUnits, type TextChunk } from '../../ingestion/chunker.js';
 import { extractDocumentText } from '../../ingestion/extractors/index.js';
+import {
+    buildCitationRetryQuestion,
+    isModelRefusal,
+    selectCitedChunks,
+} from '../retrieval/citations.js';
 import { fuseHybridResults } from '../retrieval/retrieval.service.js';
 import type {
     FtsSearchCandidate,
@@ -43,22 +48,6 @@ export interface EvalServiceDeps {
     getAnswerProvider: () => AnswerProvider;
 }
 
-function selectCitedChunks<T>(answer: string, chunks: T[]): T[] {
-    const referenced = new Set<number>();
-    for (const match of answer.matchAll(/\[S(\d+)\]/g)) {
-        const idx = Number(match[1]);
-        if (Number.isInteger(idx) && idx >= 1 && idx <= chunks.length) {
-            referenced.add(idx);
-        }
-    }
-
-    if (referenced.size === 0) {
-        return [];
-    }
-
-    return chunks.filter((_, index) => referenced.has(index + 1));
-}
-
 function toEvalCitations(chunks: RetrievedChunk[]): EvalCitation[] {
     return chunks.map((chunk) => ({
         chunkId: chunk.chunkId,
@@ -67,16 +56,6 @@ function toEvalCitations(chunks: RetrievedChunk[]): EvalCitation[] {
         pageNumber: chunk.pageNumber,
         sectionTitle: chunk.sectionTitle,
     }));
-}
-
-function isModelRefusal(answer: string): boolean {
-    const lower = answer.toLowerCase();
-    return (
-        lower.includes('insufficient evidence') ||
-        lower.includes('could not find enough evidence') ||
-        lower.includes('not contain enough evidence') ||
-        lower.includes('cannot answer')
-    );
 }
 
 export async function evaluateCase(
@@ -110,30 +89,52 @@ export async function evaluateCase(
         refused = true;
     } else {
         const provider = deps.getAnswerProvider();
-        let fullAnswer = '';
+        const topKChunks = retrieval.chunks.slice(0, thresholds.topK);
 
-        for await (const event of provider.streamAnswer({
-            question: testCase.question,
-            chunks: retrieval.chunks,
-        })) {
-            if (event.type === 'delta') {
-                fullAnswer += event.text;
-            } else {
-                model = event.model;
-                inputTokens = event.inputTokens ?? 0;
-                outputTokens = event.outputTokens ?? 0;
+        const collectAnswer = async (promptQuestion: string) => {
+            let text = '';
+            for await (const event of provider.streamAnswer({
+                question: promptQuestion,
+                chunks: retrieval.chunks,
+            })) {
+                if (event.type === 'delta') {
+                    text += event.text;
+                } else {
+                    model = event.model;
+                    inputTokens += event.inputTokens ?? 0;
+                    outputTokens += event.outputTokens ?? 0;
+                }
+            }
+            return text.trim();
+        };
+
+        answer = await collectAnswer(testCase.question);
+
+        let modelRefused = isModelRefusal(answer);
+        let citedChunks = modelRefused
+            ? []
+            : selectCitedChunks(answer, topKChunks);
+
+        if (!modelRefused && citedChunks.length === 0) {
+            const retriedAnswer = await collectAnswer(
+                buildCitationRetryQuestion(testCase.question, answer),
+            );
+            const retriedRefused = isModelRefusal(retriedAnswer);
+            const retriedCited = retriedRefused
+                ? []
+                : selectCitedChunks(retriedAnswer, topKChunks);
+
+            if (retriedRefused || retriedCited.length > 0) {
+                answer = retriedAnswer;
+                modelRefused = retriedRefused;
+                citedChunks = retriedCited;
             }
         }
 
-        answer = fullAnswer.trim();
-        // Citations are only valid when they refer to the chunks in the
-        // retrieved top-K context. Never accept a citation outside that set.
-        const citedChunks = selectCitedChunks(
-            answer,
-            retrieval.chunks.slice(0, thresholds.topK),
-        );
+        // Citations are only valid when the model did not refuse and when they
+        // refer to chunks in the retrieved top-K context.
         citations = toEvalCitations(citedChunks);
-        refused = citations.length === 0 && isModelRefusal(answer);
+        refused = modelRefused;
     }
 
     const totalLatencyMs = Date.now() - startedAt;

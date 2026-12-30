@@ -1,6 +1,10 @@
 import { createAnswerProvider } from '../../ai/answer-provider.factory.js';
 import type { AnswerProvider } from '../../ai/provider.types.js';
 import { AppError } from '../../shared/error.js';
+import {
+    isModelRefusal,
+    selectCitedChunks,
+} from '../retrieval/citations.js';
 import { retrieveRelevantChunks } from '../retrieval/retrieval.service.js';
 import type { RetrievalResult } from '../retrieval/retrieval.types.js';
 import {
@@ -76,22 +80,6 @@ function makeExcerpt(content: string): string {
         return normalized;
     }
     return `${normalized.slice(0, MAX_EXCERPT_LENGTH - 3)}...`;
-}
-
-function selectCitedChunks<T>(answer: string, chunks: T[]): T[] {
-    const referenced = new Set<number>();
-    for (const match of answer.matchAll(/\[S(\d+)\]/g)) {
-        const idx = Number(match[1]);
-        if (Number.isInteger(idx) && idx >= 1 && idx <= chunks.length) {
-            referenced.add(idx);
-        }
-    }
-
-    if (referenced.size === 0) {
-        return [];
-    }
-
-    return chunks.filter((_, index) => referenced.has(index + 1));
 }
 
 export async function createOrResumeConversation(
@@ -228,7 +216,9 @@ export async function* streamConversationAnswer(
         }
     }
 
-    const citedChunks = selectCitedChunks(fullAnswer, retrieval.chunks);
+    const citedChunks = isModelRefusal(fullAnswer)
+        ? []
+        : selectCitedChunks(fullAnswer, retrieval.chunks);
 
     const citationsToSave = citedChunks.map((chunk, index) => ({
         chunkId: chunk.chunkId,

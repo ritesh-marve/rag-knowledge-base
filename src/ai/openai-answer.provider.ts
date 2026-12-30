@@ -17,6 +17,7 @@ export class OpenAiAnswerProvider implements AnswerProvider {
         apiKey: string,
         model = 'gpt-4o-mini',
         client?: OpenAI,
+        baseURL?: string,
     ) {
         if (!apiKey) {
             throw new Error('OPENAI_API_KEY is required');
@@ -26,6 +27,7 @@ export class OpenAiAnswerProvider implements AnswerProvider {
             client ??
             new OpenAI({
                 apiKey,
+                ...(baseURL ? { baseURL } : {}),
                 timeout: 60_000,
                 maxRetries: 2,
             });

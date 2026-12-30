@@ -14,8 +14,10 @@ const envSchema = z.object({
     SUPABASE_SECRET_KEY: z.string().min(1),
     SUPABASE_DOCUMENTS_BUCKET: z.string().min(1).default('documents'),
     EMBEDDING_PROVIDER: z.enum(['openai', 'gemini']).default('openai'),
-    ANSWER_PROVIDER: z.enum(['openai', 'gemini']).optional(),
+    ANSWER_PROVIDER: z.enum(['openai', 'gemini', 'github']).optional(),
     OPENAI_API_KEY: z.string().min(1).optional(),
+    OPENAI_BASE_URL: z.string().url().optional(),
+    GITHUB_TOKEN: z.string().min(1).optional(),
     OPENAI_EMBEDDING_MODEL: z.string().min(1).default('text-embedding-3-small'),
     OPENAI_EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(1536),
     OPENAI_ANSWER_MODEL: z.string().min(1).default('gpt-4o-mini'),
@@ -34,6 +36,14 @@ const envSchema = z.object({
             code: z.ZodIssueCode.custom,
             path: ['OPENAI_API_KEY'],
             message: 'OPENAI_API_KEY is required when using OpenAI provider',
+        });
+    }
+
+    if (effectiveAnswerProvider === 'github' && !value.GITHUB_TOKEN) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['GITHUB_TOKEN'],
+            message: 'GITHUB_TOKEN is required when ANSWER_PROVIDER=github',
         });
     }
 

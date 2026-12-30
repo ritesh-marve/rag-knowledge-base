@@ -71,33 +71,49 @@ export class GeminiAnswerProvider implements AnswerProvider {
             ],
         });
 
-        const timeoutSignal = AbortSignal.timeout(TIMEOUT_MS);
-        const signal = input.signal
-            ? AbortSignal.any([input.signal, timeoutSignal])
-            : timeoutSignal;
-
-        const response = await fetch(this.endpoint, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'x-goog-api-key': this.apiKey,
+        const requestBody = JSON.stringify({
+            systemInstruction: {
+                parts: [{ text: SYSTEM_ANSWER_PROMPT }],
             },
-            body: JSON.stringify({
-                systemInstruction: {
-                    parts: [{ text: SYSTEM_ANSWER_PROMPT }],
-                },
-                contents,
-                generationConfig: {
-                    temperature: 0.1,
-                },
-            }),
-            signal,
+            contents,
+            generationConfig: {
+                temperature: 0.1,
+            },
         });
 
-        if (!response.ok) {
+        let response: Response | null = null;
+        for (let attempt = 0; attempt <= 4; attempt += 1) {
+            const timeoutSignal = AbortSignal.timeout(TIMEOUT_MS);
+            const signal = input.signal
+                ? AbortSignal.any([input.signal, timeoutSignal])
+                : timeoutSignal;
+
+            response = await fetch(this.endpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-goog-api-key': this.apiKey,
+                },
+                body: requestBody,
+                signal,
+            });
+
+            if ((response.status !== 429 && response.status !== 503) || attempt === 4) {
+                break;
+            }
+
             const errorBody = await response.text().catch(() => '');
+            const retryMatch = errorBody.match(/retry in\s+([\d.]+)s/i);
+            const delayMs = retryMatch
+                ? Math.ceil(Number(retryMatch[1]) * 1000) + 1000
+                : 5000 * (attempt + 1);
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+        }
+
+        if (!response || !response.ok) {
+            const errorBody = response ? await response.text().catch(() => '') : '';
             throw new Error(
-                `Gemini answer error ${response.status}: ${errorBody || response.statusText}`,
+                `Gemini answer error ${response?.status ?? 'unknown'}: ${errorBody || response?.statusText || 'Request failed'}`,
             );
         }
 

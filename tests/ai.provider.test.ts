@@ -1,10 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type OpenAI from 'openai';
 import {
+    createAnswerProvider,
+    type AnswerProviderConfig,
+} from '../src/ai/answer-provider.factory.js';
+import {
     createEmbeddingProvider,
     type EmbeddingProviderConfig,
 } from '../src/ai/embedding-provider.factory.js';
 import { GeminiEmbeddingProvider } from '../src/ai/gemini-embedding.provider.js';
+import { OpenAiAnswerProvider } from '../src/ai/openai-answer.provider.js';
 import { OpenAiEmbeddingProvider } from '../src/ai/openai-embedding.provider.js';
 
 function makeConfig(
@@ -45,6 +50,30 @@ describe('createEmbeddingProvider', () => {
                 makeConfig({ EMBEDDING_PROVIDER: 'gemini', GEMINI_API_KEY: undefined }),
             ),
         ).toThrow('GEMINI_API_KEY is required');
+    });
+});
+
+describe('createAnswerProvider', () => {
+    const baseAnswerConfig: AnswerProviderConfig = {
+        EMBEDDING_PROVIDER: 'gemini',
+        ANSWER_PROVIDER: 'github',
+        OPENAI_API_KEY: undefined,
+        OPENAI_BASE_URL: undefined,
+        GITHUB_TOKEN: 'ghp_test',
+        OPENAI_ANSWER_MODEL: 'gpt-4o-mini',
+        GEMINI_API_KEY: 'gm-test',
+        GEMINI_ANSWER_MODEL: 'gemini-3.5-flash-lite',
+    };
+
+    it('returns OpenAiAnswerProvider when ANSWER_PROVIDER=github', () => {
+        const provider = createAnswerProvider(baseAnswerConfig);
+        expect(provider).toBeInstanceOf(OpenAiAnswerProvider);
+    });
+
+    it('throws when ANSWER_PROVIDER=github without GITHUB_TOKEN', () => {
+        expect(() =>
+            createAnswerProvider({ ...baseAnswerConfig, GITHUB_TOKEN: undefined }),
+        ).toThrow('GITHUB_TOKEN is required');
     });
 });
 
